@@ -8,7 +8,10 @@ import sys
 import uuid
 
 from rewind import __version__
+from rewind.baseline import BaselineRun, run_baseline, stage_transition_trace
 from rewind.config import EnvironmentConfig, load_config
+from rewind.control_config import load_controller_config
+from rewind.controller import CONTROLLER_VERSION
 from rewind.environment import register_robotics_environments, render_rgb_diagnostic, run_smoke
 
 PACKAGE_DISTRIBUTIONS = {
@@ -39,8 +42,14 @@ def default_config_path() -> Path:
     return project_root() / "configs" / "default.toml"
 
 
+def default_controller_config_path() -> Path:
+    return project_root() / "configs" / "controller.toml"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m rewind", description="REWIND Phase 00 diagnostics")
+    parser = argparse.ArgumentParser(
+        prog="python -m rewind", description="REWIND simulator diagnostics and scripted baseline"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     doctor_parser = commands.add_parser("doctor", help="check runtime packages and explicit task registration")
@@ -53,6 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
     rgb_parser = commands.add_parser("rgb", help="optionally test and save one RGB render")
     rgb_parser.add_argument("--seed", type=int, default=42)
     rgb_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    baseline_parser = commands.add_parser(
+        "baseline", help="run the deterministic scripted Fetch pick-and-place controller"
+    )
+    baseline_parser.add_argument("--episodes", type=int, default=20)
+    baseline_parser.add_argument("--seed", type=int, default=100)
+    baseline_parser.add_argument("--config", type=Path, default=default_config_path())
+    baseline_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
 
     return parser
 
@@ -140,6 +157,68 @@ def _rgb(
     return {"frame_shape": list(frame.shape), "frame_dtype": str(frame.dtype), "rendering_tested": True}, relative_frame
 
 
+def _print_episode_trace(run: BaselineRun, episode: dict[str, object], label: str) -> None:
+    episode_index = int(episode["episode_index"])
+    print(
+        f"{label}: episode={episode_index}, seed={episode['seed']}, "
+        f"study_success={episode['study_success']}, lifted={episode['has_lifted']}, "
+        f"final_hold_steps={episode['final_hold_consecutive_steps']}"
+    )
+    for row in stage_transition_trace(run, episode_index):
+        print(
+            f"  step={row['step']} stage={row['stage']} object_z={row['object_z_m']:.3f}m "
+            f"goal_error={row['goal_distance_m']:.3f}m lifted={row['has_lifted']}"
+        )
+    if episode["failure_reason"]:
+        print(f"  failure_stage={episode['failure_stage']} reason={episode['failure_reason']}")
+
+
+def _baseline(
+    environment_config: EnvironmentConfig,
+    controller_config_path: Path,
+    episodes: int,
+    seed: int,
+    versions: dict[str, str],
+    run_directory: Path,
+) -> tuple[dict[str, object], list[str]]:
+    _check_required_packages(versions)
+    controller_config = load_controller_config(controller_config_path)
+    run = run_baseline(
+        environment_config=environment_config,
+        controller_config=controller_config,
+        episodes=episodes,
+        seed=seed,
+        run_directory=run_directory,
+    )
+    summary = run.summary
+    successes = int(summary["development_study_successes"])
+    total = int(summary["development_episodes"])
+    print(f"REWIND baseline: PASS (completed {total} episodes)")
+    print(f"Controller version: {CONTROLLER_VERSION}")
+    print(f"Development study success: {successes}/{total} ({successes / total:.1%})")
+    print(f"Goal threshold: {summary['goal_threshold_m']:.3f} m; control period: {summary['control_period_s']:.3f} s")
+    print(f"Development accepted seeds: {summary['development_seed_ids']}")
+    print(f"Untouched evaluation seeds (not run): {summary['evaluation_seed_ids_not_run']}")
+    print("Final hold rule: lifted, then within native goal threshold for the final 5 consecutive control steps")
+
+    successful_episode = next((row for row in run.episode_rows if row["study_success"]), None)
+    if successful_episode is not None:
+        _print_episode_trace(run, successful_episode, "Successful episode trace")
+    failed_episode = next((row for row in run.episode_rows if not row["study_success"]), None)
+    if failed_episode is not None:
+        _print_episode_trace(run, failed_episode, "First failing episode trace")
+
+    paths = [str(path.relative_to(project_root())) for path in run.artifact_paths]
+    for label, path in zip(("Episode CSV", "Step trace", "Seed selection"), paths):
+        print(f"{label}: {path}")
+    result = {
+        **summary,
+        "controller_config_path": str(controller_config_path.resolve()),
+        "artifacts": paths,
+    }
+    return result, paths
+
+
 def _write_run_manifest(
     run_directory: Path,
     run_id: str,
@@ -205,6 +284,16 @@ def main(argv: list[str] | None = None) -> int:
         elif arguments.command == "rgb":
             result, frame_path = _rgb(config, seed, versions, run_directory)
             extra_artifacts.append(frame_path)
+        elif arguments.command == "baseline":
+            result, baseline_artifacts = _baseline(
+                environment_config=config,
+                controller_config_path=arguments.controller_config,
+                episodes=arguments.episodes,
+                seed=seed,
+                versions=versions,
+                run_directory=run_directory,
+            )
+            extra_artifacts.extend(baseline_artifacts)
     except Exception as error:
         error_text = f"{type(error).__name__}: {error}"
         print(f"REWIND {arguments.command}: FAIL - {error_text}", file=sys.stderr)

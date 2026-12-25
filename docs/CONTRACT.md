@@ -2,9 +2,9 @@
 
 ## Purpose and phase boundary
 
-REWIND is a simulation-only research project investigating whether a compact learned world model can predict manipulation failures and compare recovery actions from identical starting states. The initial benchmark task is Gymnasium Robotics `FetchPickAndPlace-v4`; no hardware, paid service, controller, learned policy, or model training is part of Phase 00.
+REWIND is a simulation-only research project investigating whether a compact learned world model can predict manipulation failures and compare recovery actions from identical starting states. The benchmark task is Gymnasium Robotics `FetchPickAndPlace-v4`; no hardware or paid service is required. Phase 00 established the environment contract. Phase 01 adds a deterministic scripted controller and a fixed development subset, but no learned policy, model, or training loop.
 
-Phase 00 establishes the local simulator, task registration, deterministic smoke procedure, configuration validation, and run metadata. Smoke actions are all-zero environment actions and are only a runtime check; they are not a controller or evidence of task competence. Simulator state is used only to report simulator timing in this phase, never as input to a learned policy.
+Phase 00 establishes the local simulator, task registration, deterministic smoke procedure, configuration validation, and run metadata. Smoke actions are all-zero environment actions and are only a runtime check; they are not a controller or evidence of task competence. Phase 01 controller inputs come from the public observation mapping; simulator timing and the environment's documented goal threshold are run metadata, not hidden state supplied to a learned policy.
 
 ## Simulation and action contract
 
@@ -14,6 +14,17 @@ Phase 00 establishes the local simulator, task registration, deterministic smoke
 - Distances are measured in metres and time in seconds. Environment actions are normalized action-space values; record and validate the actual Gymnasium bounds rather than assuming them.
 - The default doctor and smoke paths do not request rendering. `python -m rewind rgb` is a separate optional diagnostic and must close its environment whether it succeeds or fails.
 - Report the MuJoCo model timestep, substeps per environment action, and effective control frequency, where control period is timestep multiplied by substeps.
+
+## Phase 01 controller and task subset
+
+- The named `FetchState` adapter maps the 25-value Fetch observation to named gripper, object, relative-position, finger, rotation, velocity, and goal fields. The object position must equal `achieved_goal`; relative position must equal object position minus gripper position.
+- The installed Fetch implementation emits the velocity fields multiplied by the environment control interval. `FetchState` divides relative-object, angular, gripper, and finger velocity fields by that interval to report SI rates. Positions remain metres.
+- The environment action space is used at runtime and has bounds `[-1, 1]^4` in the verified installation. Fetch scales the first three normalized action components by `0.05 m`; the gripper control is relative to finger joint position. Positive gripper action opens and negative closes, confirmed with a simulator-step regression test.
+- The initial object and goals come from the unchanged environment reset. A seed is accepted into the custom airborne-goal subset only when `desired_goal.z - initial_object.z >= 0.10 m`. Selection examines observation data, stops at the configured 300 candidate-seed cap, and records accepted and rejected candidates. The development list is `configs/development_seeds.json`; the separate reserved list is `configs/evaluation_seeds.json`.
+- The evaluation list is selected from a disjoint seed range and is not run through the controller in Phase 01. The baseline verifies selected seed IDs against both frozen files before executing development episodes.
+- Controller stages, in order, are approach above cube, open, descend, close, settle, lift, transport, and hold. Stage timeout, minimum dwell, tolerance, position gain, action scale, lift criteria, and gripper commands are in `configs/controller.toml`. The controller never releases the cube at the airborne goal; it holds the grasp through the episode end.
+- A measured lift requires at least `0.05 m` object-height increase while object-to-gripper relative position remains within `0.04 m` of its measured grasp reference. Study success is fixed as a measured lift followed by object-goal distance strictly below the environment's `0.05 m` threshold for the final five consecutive control steps. Gymnasium's native `is_success` is recorded separately. Failure stage and reason are logged.
+- `python -m rewind baseline --episodes 20 --seed 100` writes a per-episode CSV, per-step diagnostic CSV, seed-selection JSON, and run manifest in a unique ignored run directory. `phase01-scripted-v1.1` is the frozen Phase 01 controller. Do not execute the reserved final evaluation set until its evaluation protocol is frozen and documented.
 
 ## Clock, data, and precision
 
@@ -39,6 +50,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m rewind doctor
 .\.venv\Scripts\python.exe -m rewind smoke --seed 42
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m rewind baseline --episodes 20 --seed 100
 ```
 
 The lock includes the development test runner and optional Pillow dependency for the RGB diagnostic. The standard gate above does not test rendering. To explicitly test an RGB frame after setup, run:
