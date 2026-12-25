@@ -13,6 +13,7 @@ import mujoco
 import numpy as np
 
 from rewind.config import EnvironmentConfig
+from rewind.disturbance import DisturbanceExecutor, normalize_schedule
 from rewind.environment import make_environment
 
 SNAPSHOT_SCHEMA_VERSION = 1
@@ -357,6 +358,10 @@ class SimulatorAdapter:
             if prefix_array.shape[0] != elapsed_steps:
                 raise ValueError("Recorded action prefix length must equal the TimeLimit step counter.")
         arrays["action_prefix"] = _safe_array(prefix_array, "action_prefix")
+        normalized_schedule = normalize_schedule(disturbance_schedule)
+        if normalized_schedule and normalized_schedule[0].kind == "action_delay":
+            if pending_array.shape[0] != normalized_schedule[0].delay_steps:
+                raise ValueError("Snapshot pending-action queue must contain the configured action delay.")
 
         rng = self.simulator.np_random
         action_rng = getattr(self.environment.action_space, "_np_random", None)
@@ -386,7 +391,7 @@ class SimulatorAdapter:
             "action_space_rng": self._encode_generator(action_rng),
             "observation_space_rng": self._encode_generator(observation_rng),
             "controller_state": None if controller is None else _encode_json_value(controller.state_dict()),
-            "disturbance_schedule": _encode_json_value([] if disturbance_schedule is None else disturbance_schedule),
+            "disturbance_schedule": _encode_json_value([event.to_dict() for event in normalized_schedule]),
             "observation_keys": sorted(last_observation),
             "model_parameter_fields": list(MODEL_PARAMETER_FIELDS),
             "state_api": {
@@ -463,13 +468,21 @@ class SimulatorAdapter:
         prefix = snapshot.arrays["action_prefix"]
         if prefix.shape[0] != snapshot.metadata["step_counter"]:
             raise ValueError("Action-prefix fallback requires one recorded action per elapsed environment step.")
-        if snapshot.metadata["disturbance_schedule"]:
-            raise ValueError("Action-prefix fallback cannot replay an unsupported non-empty disturbance schedule.")
+        schedule = normalize_schedule(_decode_json_value(snapshot.metadata["disturbance_schedule"]))
         observation, _ = self.environment.reset(seed=snapshot.metadata["seed"])
         self._apply_model_parameters(snapshot)
         self.simulator.goal = snapshot.arrays["goal"].copy()
-        for action in prefix:
-            observation, _, terminated, truncated, _ = self.environment.step(action)
+        executor = (
+            DisturbanceExecutor(self.simulator, self.environment.action_space, schedule)
+            if schedule
+            else None
+        )
+        for offset, action in enumerate(prefix, start=1):
+            if executor is None:
+                transition = self.environment.step(action)
+            else:
+                transition, _, _ = executor.step(self.environment, action, offset)
+            observation, _, terminated, truncated, _ = transition
             if terminated or truncated:
                 raise RuntimeError("Action-prefix replay ended before reaching the saved snapshot boundary.")
 
@@ -499,6 +512,9 @@ class SimulatorAdapter:
         )
         if actual_rng != expected_rng:
             raise RuntimeError("Action-prefix replay did not restore the saved environment RNG state.")
+        if executor is not None and executor.event is not None and executor.event.kind == "action_delay":
+            if not np.array_equal(executor.pending_actions, snapshot.arrays["pending_actions"]):
+                raise RuntimeError("Action-prefix replay did not restore the saved action-delay queue.")
         self._restore_space_generator(
             self.environment.action_space, snapshot.metadata["action_space_rng"], "action_space"
         )
@@ -692,9 +708,7 @@ class SimulatorAdapter:
             raise ValueError("Snapshot elapsed step count and remaining horizon are inconsistent.")
         if not np.isfinite(metadata.get("simulator_time_seconds", np.nan)):
             raise ValueError("Snapshot simulator time must be finite.")
-        disturbance_schedule = _decode_json_value(metadata.get("disturbance_schedule"))
-        if not isinstance(disturbance_schedule, (list, tuple)) or disturbance_schedule:
-            raise ValueError("Non-empty disturbance schedules cannot be restored before a disturbance executor exists.")
+        disturbance_schedule = normalize_schedule(_decode_json_value(metadata.get("disturbance_schedule")))
         required_arrays = {
             "integration_state",
             "full_physics_state",
@@ -734,6 +748,9 @@ class SimulatorAdapter:
         pending = snapshot.arrays["pending_actions"]
         if pending.ndim != 2 or pending.shape[1:] != action_shape:
             raise ValueError("Snapshot pending-action queue has an incompatible shape.")
+        if disturbance_schedule and disturbance_schedule[0].kind == "action_delay":
+            if pending.shape[0] != disturbance_schedule[0].delay_steps:
+                raise ValueError("Snapshot pending-action queue does not match the saved action delay.")
         prefix = snapshot.arrays["action_prefix"]
         if prefix.ndim != 2 or prefix.shape[1:] != action_shape:
             raise ValueError("Snapshot action prefix has an incompatible shape.")

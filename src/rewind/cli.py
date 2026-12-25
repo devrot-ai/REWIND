@@ -12,6 +12,7 @@ from rewind.baseline import BaselineRun, run_baseline, stage_transition_trace
 from rewind.config import EnvironmentConfig, load_config
 from rewind.control_config import load_controller_config
 from rewind.controller import CONTROLLER_VERSION
+from rewind.rescue_demo import DEFAULT_FORCE_LEVELS_N, run_rescue_demo
 from rewind.environment import register_robotics_environments, render_rgb_diagnostic, run_smoke
 from rewind.replay_check import run_replay_check
 
@@ -49,7 +50,7 @@ def default_controller_config_path() -> Path:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m rewind", description="REWIND simulator diagnostics and scripted baseline"
+        prog="python -m rewind", description="REWIND simulator diagnostics, replay, and recovery experiments"
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -79,6 +80,20 @@ def build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("--seed", type=int, default=100)
     replay_parser.add_argument("--config", type=Path, default=default_config_path())
     replay_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+
+    rescue_parser = commands.add_parser(
+        "rescue-demo", help="compare fixed-time disturbance branches and scripted recovery skills"
+    )
+    rescue_parser.add_argument("--seed", type=int, default=100)
+    rescue_parser.add_argument("--config", type=Path, default=default_config_path())
+    rescue_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+    rescue_parser.add_argument(
+        "--family", choices=("lateral_force", "gripper_open", "action_delay"), default="lateral_force"
+    )
+    rescue_parser.add_argument("--force-levels", nargs="+", type=float, default=list(DEFAULT_FORCE_LEVELS_N))
+    rescue_parser.add_argument("--duration-steps", type=int, default=3)
+    rescue_parser.add_argument("--delay-steps", type=int, default=2)
+    rescue_parser.add_argument("--max-search-seeds", type=int, default=20)
 
     return parser
 
@@ -292,6 +307,83 @@ def _replay_check(
     }, paths
 
 
+def _rescue_demo(
+    environment_config: EnvironmentConfig,
+    controller_config_path: Path,
+    seed: int,
+    family: str,
+    force_levels: list[float],
+    duration_steps: int,
+    delay_steps: int,
+    max_search_seeds: int,
+    run_directory: Path,
+) -> tuple[dict[str, object], list[str]]:
+    _check_required_packages(package_versions())
+    controller_config = load_controller_config(controller_config_path)
+    run = run_rescue_demo(
+        environment_config=environment_config,
+        controller_config=controller_config,
+        seed=seed,
+        run_directory=run_directory,
+        family=family,
+        force_levels_n=tuple(force_levels),
+        duration_steps=duration_steps,
+        delay_steps=delay_steps,
+        maximum_search_seeds=max_search_seeds,
+    )
+    summary = run.summary
+    print(f"REWIND rescue-demo: {summary['phase_status']}")
+    print(
+        f"Controller version: {CONTROLLER_VERSION}; evaluated scenarios: "
+        f"{', '.join(summary['families_evaluated'])}"
+    )
+    print(
+        f"Clean reference first transport: step {summary['clean_reference']['first_transport_step']}; "
+        f"fixed event: action step {summary['event_start_step_1_based']} from state index "
+        f"{summary['branch_state_index_zero_based']}"
+    )
+    event = summary["event_schedule"]
+    verified_target = event["force_target_verified_in_sweep"]
+    if verified_target["body_id"] is not None:
+        print(
+            f"Verified force target: body {verified_target['body_name']!r} "
+            f"(MuJoCo id {verified_target['body_id']}); physical force units N"
+        )
+    print(f"No-event control: {summary['no_event_control']}")
+    print(f"Strength sweep regimes: {summary['sweep_regime_counts']}")
+    print(f"Rescue case: {summary['rescue_case']}")
+    print(f"Failed recovery case: {summary['failed_rescue_case']}")
+    for label in ("disturbed_baseline", "disturbed_recovery"):
+        branch_summary = summary[label]
+        print(
+            f"{label}: final_hold={branch_summary['final_hold_outcome']} "
+            f"goal_error={branch_summary['final_goal_distance_m']:.3f}m "
+            f"gripper-object={branch_summary['final_gripper_object_distance_m']:.3f}m "
+            f"remaining={branch_summary['remaining_horizon_steps']} steps"
+        )
+    failed_case = summary["failed_rescue"]
+    if failed_case is not None:
+        failed_recovery = failed_case["recovery"]
+        print(
+            f"Failed rescue analysis: event step {failed_case['event_start_step_1_based']} "
+            f"from state s[{failed_case['branch_state_index_zero_based']}], "
+            f"final_hold={failed_recovery['final_hold_outcome']} "
+            f"goal_error={failed_recovery['final_goal_distance_m']:.3f}m "
+            f"gripper-object={failed_recovery['final_gripper_object_distance_m']:.3f}m "
+            f"remaining={failed_recovery['remaining_horizon_steps']} steps"
+        )
+    if not summary["rescue_case"]["found"] or not summary["failed_rescue_case"]["found"]:
+        print("Required rescue and failed-rescue pair was not found within the bounded development search.")
+    paths = [str(path.relative_to(project_root())) for path in run.artifact_paths]
+    for path in paths:
+        print(f"Artifact: {path}")
+    return {
+        **summary,
+        "controller_config_path": str(controller_config_path.resolve()),
+        "artifacts": paths,
+    }, paths
+
+
 def _write_run_manifest(
     run_directory: Path,
     run_id: str,
@@ -379,6 +471,21 @@ def main(argv: list[str] | None = None) -> int:
             extra_artifacts.extend(replay_artifacts)
             if not result["gate_passed"]:
                 error_text = "Replay-check gate failed; see recorded comparison and branch artifacts."
+        elif arguments.command == "rescue-demo":
+            result, rescue_artifacts = _rescue_demo(
+                environment_config=config,
+                controller_config_path=arguments.controller_config,
+                seed=seed,
+                family=arguments.family,
+                force_levels=arguments.force_levels,
+                duration_steps=arguments.duration_steps,
+                delay_steps=arguments.delay_steps,
+                max_search_seeds=arguments.max_search_seeds,
+                run_directory=run_directory,
+            )
+            extra_artifacts.extend(rescue_artifacts)
+            if result["phase_status"] != "PASS":
+                error_text = "Rescue-demo did not find both a measured rescue and a failed rescue in its bounded development search."
     except Exception as error:
         error_text = f"{type(error).__name__}: {error}"
         print(f"REWIND {arguments.command}: FAIL - {error_text}", file=sys.stderr)

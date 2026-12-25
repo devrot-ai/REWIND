@@ -1,12 +1,12 @@
 # REWIND status
 
-**Phase:** 02 — Rewind and branch
+**Phase:** 03 — Disturbances and recovery skills
 
-**Status:** PASS — Phase 02 replay and branch gates passed using verified action-prefix fallback after direct state injection failed its next-transition check; Phase 00/01 remain passing.
+**Status:** PASS — Phase 00–02 core gates and the Phase 03 disturbance, recovery, and paired-rescue gates passed on Windows; reserved evaluation seeds remain sealed.
 
 **Platform:** Windows 11 Home Single Language, CPython 3.11.9 x64 (AMD64); Python reports `Windows-10-10.0.26300-SP0`.
 
-**Previous core gate:** Rerun on Windows before Phase 02 final integration; doctor, smoke, the frozen baseline, and `pip check` all passed.
+**Previous core gate:** Phase 00–02 core commands were rerun on Windows for Phase 03 final integration; doctor, smoke, frozen baseline, replay-check, tests, and `pip check` all passed. See the Phase 03 verification below.
 
 ## Implemented
 
@@ -19,8 +19,8 @@
 - Added `SimulatorAdapter` and safe `.npz` snapshots containing `mjSTATE_INTEGRATION`, `mjSTATE_FULLPHYSICS`, checked auxiliary MuJoCo variables, model overrides, goal, time/horizon, wrapper and RNG state, exact last observation, pending actions, action prefix, and optional disturbance schedule. Snapshots reject incompatible model fingerprints, versions, task layouts, and state sizes; loading does not use pickle.
 - Added validated scripted-controller memory export/import and `python -m rewind replay-check`, including 20-step same-action and closed-loop comparisons at pre-contact, finger-closure, and verified-transport checkpoints.
 - Implemented deterministic reset-plus-action-prefix replay after direct `mj_setState` restoration proved transition-unstable in this MuJoCo build. The fallback runs the recorded prefix without an extra physics step and verifies the boundary before replaying or branching.
-- Added paired continue/open-gripper branch histories, both execution orders, and source/snapshot/sibling isolation checks. Phase 02 uses only development seeds and adds no training data, learned dynamics, or disturbances.
-- Updated `README.md`, `docs/CONTRACT.md`, and this status record. No learned policy, world model, training loop, or disturbance injection was added.
+- Added paired continue/open-gripper branch histories, both execution orders, and source/snapshot/sibling isolation checks. At the Phase 02 gate, disturbances and learned dynamics were still out of scope.
+- Updated `README.md`, `docs/CONTRACT.md`, and this status record. No learned policy, world model, or training loop has been added.
 
 ## Baseline results
 
@@ -51,11 +51,11 @@ Changed project files for this phase: `README.md`, `docs/CONTRACT.md`, `docs/STA
 - The benchmark covers only this scripted policy and the curated airborne-goal subset under seeded nominal Fetch conditions. No disturbances, learned dynamics, failure prediction, or held-out controller evaluation were run. These 20-episode runs are reproducibility checks, not independent generalization estimates.
 - The previously present untracked `src/rewind.egg-info/` directory was not modified or removed.
 
-## Reproduction and next phase
+## Historical Phase 01/02 reproduction and handoff
 
 From the repository root in PowerShell, run `.\.venv\Scripts\python.exe -m rewind baseline --episodes 20 --seed 100`. The core gate is `.\.venv\Scripts\python.exe -m rewind doctor`, `.\.venv\Scripts\python.exe -m rewind smoke --seed 42`, `.\.venv\Scripts\python.exe -m pytest -q`, and `.\.venv\Scripts\python.exe -m pip check`.
 
-Phase 01 remains frozen at `phase01-scripted-v1.1`; Phase 02 added replay/branch checks without changing it. Next: define reproducible experience collection and controlled disturbances only after their protocols are explicit; do not run the reserved evaluation list until the final evaluation protocol is frozen.
+Phase 01 remains frozen at `phase01-scripted-v1.1`; Phase 02 added replay/branch checks without changing it. At the Phase 02 handoff, controlled disturbances and experience collection were the planned next phase; Phase 03 results are recorded below. Do not run the reserved evaluation list until its protocol is frozen.
 
 ## Latest revalidation — 2026-12-25
 
@@ -85,4 +85,25 @@ $p = '.\.venv\Scripts\python.exe'
 & $p -m rewind replay-check --seed 100 --episodes 5
 & $p -m pytest -q
 & $p -m pip check
+```
+
+## Phase 03 verification — 2026-12-25
+
+- **Phase 03 status: PASS.** Verified on Windows 11 with CPython 3.11.9 x64, Gymnasium 1.4.0, Gymnasium Robotics 1.4.3, MuJoCo 4.2.0, and NumPy 2.4.6. `python -m rewind rescue-demo --seed 100` passed; `pytest -q` reported **36 passed, 0 failed, 0 skipped**; `pip check` found no broken requirements; `git diff --check` passed.
+- Previous core gate rerun: `doctor` and `smoke --seed 42` passed; smoke used ten finite actions, actual bounds `[-1, 1]^4`, `0.002 s` MuJoCo timestep, 20 substeps, and `25 Hz` control (rendering was not tested). The frozen `baseline --episodes 20 --seed 100` again achieved **20/20** on the development seeds. `replay-check --seed 100 --episodes 5` passed **30/30** suffix comparisons at `1e-8`; its verified action-prefix fallback was used after direct-state restoration diverged. No regressions were found.
+- Phase 03 command: `python -m rewind rescue-demo --seed 100`. Clean seed `102` first reached verified transport at action step `16`; the fixed paired branch boundary was state `s[16]`, with 84 actions remaining. The primary disturbance started at control step `17`; the later opening failure case started at step `20`. Each event had a three-control-step duration and both baseline/recovery branches used the same saved prefix and absolute event schedule.
+- Disturbance verification: the installed model resolved `object0` by exact name to MuJoCo body ID `32`; it has collision geometry and positive mass (`2.0 kg`). The default force sweep covered `0.5, 2, 5, 10, 20 N` with fixed timing and duration. The run attempted development seeds `102, 105, 108`; seed `106` was skipped because it had not established lift at the frozen event boundary. It did not read or run evaluation seeds (**0 evaluation runs**).
+- No-event control: baseline and recovery both passed, and the full logged state/action suffix matched the clean reference with maximum difference `0.0`. Across 22 recorded sweep conditions, observed regimes were **16 mild, 5 recoverable, 1 unrecoverable, 0 recovery-harm**; the table includes no-event, force-strength, and early/late opening conditions. No predicted probabilities were generated.
+- Measured rescue: seed `102`, `gripper_open` at step `17`, duration `3`; disturbed baseline final hold **FAIL**, recovery final hold **PASS**. Recovery ended with `0.010 m` object-goal error, `0.037 m` gripper-object distance, and zero remaining horizon steps. The recovery log records a verified regrasp after an initial timed-out lift attempt.
+- Failed rescue: same seed and branch state, `gripper_open` at step `20`, duration `3`; recovery final hold **FAIL**, `0.822 m` goal error, `0.834 m` gripper-object distance, and zero remaining horizon steps. Five reactive triggers were recorded; repeated `RETRY_FROM_ABOVE` attempts timed out during approach, followed by baseline handoff. Separate failed baseline and failed recovery traces are saved for analysis.
+- Phase 03 run and artifacts: `artifacts/runs/20261225T161724-98e93c55e0b946d69d53ecf6925089a8/` contains `run.json`, `rescue-sweep.csv`, `clean-reference.csv`, `disturbed-baseline.csv`, `disturbed-recovery.csv`, `failed-baseline.csv`, `failed-rescue.csv`, `event-schedule.json`, `recovery-triggers.json`, and `seed-selection.json`. Core gate manifests: doctor `artifacts/runs/20261225T161517-f032f1a8bd73423abbe80ecdd1694243/run.json`; smoke `artifacts/runs/20261225T161517-daad6acd68be44219cc74fe61cc4ce0c/run.json`; baseline `artifacts/runs/20261225T161517-477e81f783e74e778a2aa355492fb068/run.json`; replay-check `artifacts/runs/20261225T161517-4bafce7dc8dc4c94b8b3d061590016e3/run.json`.
+- Changed files for Phase 03: `README.md`, `docs/CONTRACT.md`, `docs/STATUS.md`, `src/rewind/cli.py`, `src/rewind/disturbance.py`, `src/rewind/recovery.py`, `src/rewind/rescue_demo.py`, `src/rewind/simulator.py`, `tests/test_disturbance.py`, and `tests/test_recovery.py`. Pre-existing untracked `src/rewind.egg-info/` was preserved; generated runs remain ignored.
+- Scope and limitations: recovery is scripted and observation-driven; no learned world model, predictive failure classifier, or training dataset/model was implemented. The action-delay queue has unit coverage for requested-action history, snapshot restore, and replay, but its recovery outcomes are reserved for later generalization work and were not tuned in this demo. Higher force levels up to the `25 N` safety limit and all reserved evaluation seeds remain untested; rendering was not tested in this gate.
+- Next phase: define the experience-dataset schema and failure/recovery labels from these reproducible traces, then implement collection separately. Keep evaluation seeds sealed until that protocol is frozen.
+
+Shortest PowerShell reproduction from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m rewind rescue-demo --seed 100
+.\.venv\Scripts\python.exe -m pytest -q
 ```
