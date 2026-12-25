@@ -63,6 +63,94 @@ class ScriptedFetchController:
         ):
             self.has_lifted = True
 
+    def state_dict(self) -> dict[str, object]:
+        return {
+            "version": CONTROLLER_VERSION,
+            "config": self.config.to_dict(),
+            "goal_threshold_m": self.goal_threshold_m,
+            "action_low": self.action_low.tolist(),
+            "action_high": self.action_high.tolist(),
+            "initial_object_position": self.initial_object_position.tolist(),
+            "stage": self.stage.value,
+            "stage_steps": self.stage_steps,
+            "stage_target": self.stage_target.tolist(),
+            "has_lifted": self.has_lifted,
+            "failure_stage": self.failure_stage,
+            "failure_reason": self.failure_reason,
+            "grasp_relative_position": (
+                None if self.grasp_relative_position is None else self.grasp_relative_position.tolist()
+            ),
+        }
+
+    def load_state_dict(self, snapshot: dict[str, object]) -> None:
+        expected_keys = {
+            "version",
+            "config",
+            "goal_threshold_m",
+            "action_low",
+            "action_high",
+            "initial_object_position",
+            "stage",
+            "stage_steps",
+            "stage_target",
+            "has_lifted",
+            "failure_stage",
+            "failure_reason",
+            "grasp_relative_position",
+        }
+        if not isinstance(snapshot, dict) or set(snapshot) != expected_keys:
+            raise ValueError("Controller snapshot has an unexpected layout.")
+        if snapshot["version"] != CONTROLLER_VERSION or snapshot["config"] != self.config.to_dict():
+            raise ValueError("Controller snapshot version or configuration is incompatible.")
+        if snapshot["goal_threshold_m"] != self.goal_threshold_m:
+            raise ValueError("Controller snapshot goal threshold is incompatible.")
+
+        action_low = np.asarray(snapshot["action_low"], dtype=np.float64)
+        action_high = np.asarray(snapshot["action_high"], dtype=np.float64)
+        initial_position = np.asarray(snapshot["initial_object_position"], dtype=np.float64)
+        stage_target = np.asarray(snapshot["stage_target"], dtype=np.float64)
+        if (
+            action_low.shape != self.action_low.shape
+            or action_high.shape != self.action_high.shape
+            or not np.array_equal(action_low, self.action_low)
+            or not np.array_equal(action_high, self.action_high)
+            or initial_position.shape != (3,)
+            or stage_target.shape != (3,)
+            or not np.isfinite(initial_position).all()
+            or not np.isfinite(stage_target).all()
+        ):
+            raise ValueError("Controller snapshot contains incompatible or non-finite numeric state.")
+
+        stage_steps = snapshot["stage_steps"]
+        if isinstance(stage_steps, bool) or not isinstance(stage_steps, int) or stage_steps < 0:
+            raise ValueError("Controller snapshot stage_steps must be a non-negative integer.")
+        if not isinstance(snapshot["has_lifted"], bool):
+            raise ValueError("Controller snapshot has_lifted must be a boolean.")
+        try:
+            stage = Stage(snapshot["stage"])
+        except (TypeError, ValueError) as error:
+            raise ValueError("Controller snapshot names an unknown stage.") from error
+
+        grasp_position = snapshot["grasp_relative_position"]
+        if grasp_position is not None:
+            grasp_position = np.asarray(grasp_position, dtype=np.float64)
+            if grasp_position.shape != (3,) or not np.isfinite(grasp_position).all():
+                raise ValueError("Controller snapshot grasp reference must be a finite three-vector.")
+            grasp_position = grasp_position.copy()
+
+        for field in ("failure_stage", "failure_reason"):
+            if snapshot[field] is not None and not isinstance(snapshot[field], str):
+                raise ValueError(f"Controller snapshot {field} must be a string or null.")
+
+        self.initial_object_position = initial_position.copy()
+        self.stage = stage
+        self.stage_steps = stage_steps
+        self.stage_target = stage_target.copy()
+        self.has_lifted = snapshot["has_lifted"]
+        self.failure_stage = snapshot["failure_stage"]
+        self.failure_reason = snapshot["failure_reason"]
+        self.grasp_relative_position = grasp_position
+
     def act(self, state: FetchState) -> np.ndarray:
         self.observe(state)
         while self.stage is not Stage.FAILED:

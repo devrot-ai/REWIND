@@ -2,7 +2,7 @@
 
 ## Purpose and phase boundary
 
-REWIND is a simulation-only research project investigating whether a compact learned world model can predict manipulation failures and compare recovery actions from identical starting states. The benchmark task is Gymnasium Robotics `FetchPickAndPlace-v4`; no hardware or paid service is required. Phase 00 established the environment contract. Phase 01 adds a deterministic scripted controller and a fixed development subset, but no learned policy, model, or training loop.
+REWIND is a simulation-only research project investigating whether a compact learned world model can predict manipulation failures and compare recovery actions from identical starting states. The benchmark task is Gymnasium Robotics `FetchPickAndPlace-v4`; no hardware or paid service is required. Phase 00 established the environment contract. Phase 01 adds a deterministic scripted controller and a fixed development subset. Phase 02 adds deterministic snapshots, rewind, and isolated branches; no learned policy, model, or training loop exists yet.
 
 Phase 00 establishes the local simulator, task registration, deterministic smoke procedure, configuration validation, and run metadata. Smoke actions are all-zero environment actions and are only a runtime check; they are not a controller or evidence of task competence. Phase 01 controller inputs come from the public observation mapping; simulator timing and the environment's documented goal threshold are run metadata, not hidden state supplied to a learned policy.
 
@@ -26,11 +26,22 @@ Phase 00 establishes the local simulator, task registration, deterministic smoke
 - A measured lift requires at least `0.05 m` object-height increase while object-to-gripper relative position remains within `0.04 m` of its measured grasp reference. Study success is fixed as a measured lift followed by object-goal distance strictly below the environment's `0.05 m` threshold for the final five consecutive control steps. Gymnasium's native `is_success` is recorded separately. Failure stage and reason are logged.
 - `python -m rewind baseline --episodes 20 --seed 100` writes a per-episode CSV, per-step diagnostic CSV, seed-selection JSON, and run manifest in a unique ignored run directory. `phase01-scripted-v1.1` is the frozen Phase 01 controller. Do not execute the reserved final evaluation set until its evaluation protocol is frozen and documented.
 
+## Phase 02 rewind and branch contract
+
+- A simulator snapshot is captured at the boundary before `a[t]` is applied. It stores both MuJoCo `mjSTATE_INTEGRATION` and `mjSTATE_FULLPHYSICS` vectors at full `float64` precision, the complete `s[t]` Fetch observation, desired goal, model fingerprint and parameter overrides, exact Python/platform/package/MuJoCo versions, simulator time, TimeLimit counter and remaining horizon, wrapper state, environment and space RNGs, controller state/timers, pending actions, action prefix, and disturbance schedule.
+- Dynamic model overrides (`body_mass`, `body_inertia`, `geom_friction`, and gravity) are stored separately from the static model fingerprint. The fingerprint includes model dimensions, named static model arrays and solver/integrator options. Restore rejects schema, task, fingerprint, wrapper, state-size, or version mismatches.
+- Snapshot artifacts use compressed NumPy `.npz` arrays plus JSON metadata. Loading always uses `allow_pickle=False`; do not deserialize pickle or accept object arrays. Simulator state remains `float64`; action histories are stored as normalized `float32` actions and are not ML features.
+- Exact state injection uses `mj_setState`, refreshes derived MuJoCo values with `mj_forward`, then reapplies saved integration auxiliaries. The saved observation is returned unchanged as the policy's `s[t]`. A replay suffix must still validate each observation, reward, goal, native success flag, termination/truncation, and MuJoCo state at absolute tolerance `1e-8`.
+- If direct state injection fails that next-transition check, use the labeled deterministic fallback: reset the same seed and execute the full recorded action prefix without an extra physics step. The fallback verifies wrapper/time boundary, RNG, saved observation, model overrides, and both MuJoCo state vectors before continuing. Non-empty disturbance schedules are not supported until a disturbance executor exists; they must not be silently skipped.
+- `python -m rewind replay-check --seed 100 --episodes 5` uses only the pinned development subset, capturing before-contact, during-finger-closure, and verified-transport snapshots when reached. It checks same-action suffix replay and closed-loop controller replay for up to 20 steps per checkpoint.
+- At the first measured-grasp transport snapshot, branch A continues the frozen controller and branch B opens the gripper with zero Cartesian motion. Run both execution orders; verify the source, origin snapshot, and already-run sibling branch remain unchanged, and compare paired histories. The command writes snapshot `.npz` files, `replay-comparisons.csv`, `branch-history.csv`, seed selection, and a run manifest beneath its immutable run ID.
+- Phase 02 does not change the frozen Phase 01 policy or consume reserved evaluation seeds. It collects no training data and does not implement disturbances, learned dynamics, failure prediction, or recovery optimization.
+
 ## Clock, data, and precision
 
 The clock convention is fixed: state `s[t]` is observed before action `a[t]`; that action produces state `s[t+1]`. A trajectory containing `T` actions therefore contains `T+1` observations. Any later dataset or model code must preserve this indexing without shifting labels.
 
-When later phases store simulator snapshots, keep them as `float64` and separate from `float32` machine-learning features. Do not silently cast snapshots into the model representation or use hidden simulator state to improve a learned policy; define and test each representation boundary explicitly.
+Store MuJoCo simulator snapshots as `float64` and separate from `float32` machine-learning features. Do not silently cast snapshots into the model representation or use hidden simulator state to improve a learned policy; define and test each representation boundary explicitly.
 
 ## Reproducibility and artifacts
 
@@ -51,6 +62,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m rewind smoke --seed 42
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m rewind baseline --episodes 20 --seed 100
+.\.venv\Scripts\python.exe -m rewind replay-check --seed 100 --episodes 5
 ```
 
 The lock includes the development test runner and optional Pillow dependency for the RGB diagnostic. The standard gate above does not test rendering. To explicitly test an RGB frame after setup, run:

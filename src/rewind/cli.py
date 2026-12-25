@@ -13,6 +13,7 @@ from rewind.config import EnvironmentConfig, load_config
 from rewind.control_config import load_controller_config
 from rewind.controller import CONTROLLER_VERSION
 from rewind.environment import register_robotics_environments, render_rgb_diagnostic, run_smoke
+from rewind.replay_check import run_replay_check
 
 PACKAGE_DISTRIBUTIONS = {
     "gymnasium": "gymnasium",
@@ -70,6 +71,14 @@ def build_parser() -> argparse.ArgumentParser:
     baseline_parser.add_argument("--seed", type=int, default=100)
     baseline_parser.add_argument("--config", type=Path, default=default_config_path())
     baseline_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+
+    replay_parser = commands.add_parser(
+        "replay-check", help="verify deterministic mid-episode rewind, replay, and isolated recovery branches"
+    )
+    replay_parser.add_argument("--episodes", type=int, default=5)
+    replay_parser.add_argument("--seed", type=int, default=100)
+    replay_parser.add_argument("--config", type=Path, default=default_config_path())
+    replay_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
 
     return parser
 
@@ -219,6 +228,70 @@ def _baseline(
     return result, paths
 
 
+def _replay_check(
+    environment_config: EnvironmentConfig,
+    controller_config_path: Path,
+    episodes: int,
+    seed: int,
+    versions: dict[str, str],
+    run_directory: Path,
+) -> tuple[dict[str, object], list[str]]:
+    _check_required_packages(versions)
+    controller_config = load_controller_config(controller_config_path)
+    run = run_replay_check(
+        environment_config=environment_config,
+        controller_config=controller_config,
+        episodes=episodes,
+        seed=seed,
+        run_directory=run_directory,
+    )
+    summary = run.summary
+    passed = bool(summary["gate_passed"])
+    print(f"REWIND replay-check: {'PASS' if passed else 'FAIL'}")
+    print(f"Controller version: {CONTROLLER_VERSION}")
+    print(f"Fixed development episodes: {summary['development_episodes']} seeds={summary['development_seed_ids']}")
+    print(
+        f"Snapshots: {summary['checkpoints_captured']} at {summary['checkpoint_stages']}; "
+        f"evaluation seeds run: {summary['evaluation_seeds_run']}"
+    )
+    print(
+        f"Replay comparisons: {summary['replay_comparisons_passed']}/{summary['replay_comparisons']} passed "
+        f"at absolute tolerance {summary['replay_tolerance_float64']:.1e}"
+    )
+    print(
+        f"Action-prefix fallbacks after exact-state divergence: "
+        f"{summary['action_prefix_fallback_comparisons']}; methods={summary['restore_methods_used']}"
+    )
+    for row in run.replay_rows:
+        divergence = row["first_divergence_field"] or "none"
+        print(
+            f"  seed={row['seed']} checkpoint={row['checkpoint']} method={row['method']} "
+            f"restore={row['restore_method']} steps={row['steps_compared']}/{row['steps_requested']} "
+            f"max_error={row['maximum_error']:.3g} first_divergence={divergence} "
+            f"passed={row['passed']}"
+        )
+        if row["exact_state_passed"] is False:
+            print(
+                f"    exact-state restore diverged at step {row['exact_state_first_divergence_step']} "
+                f"field={row['exact_state_first_divergence_field']} "
+                f"max_error={row['exact_state_maximum_error']:.3g}; verified action-prefix replay used"
+            )
+    print(
+        f"Measured-grasp branches: {summary['branch_start_was_measured_grasp']}; "
+        f"max paired state difference={summary['branch_maximum_observation_difference']:.6g}"
+    )
+    for result in summary["branch_execution_orders"]:
+        print(f"  isolation: {result}")
+    paths = [str(path.relative_to(project_root())) for path in run.artifact_paths]
+    for path in paths:
+        print(f"Artifact: {path}")
+    return {
+        **summary,
+        "controller_config_path": str(controller_config_path.resolve()),
+        "artifacts": paths,
+    }, paths
+
+
 def _write_run_manifest(
     run_directory: Path,
     run_id: str,
@@ -294,6 +367,18 @@ def main(argv: list[str] | None = None) -> int:
                 run_directory=run_directory,
             )
             extra_artifacts.extend(baseline_artifacts)
+        elif arguments.command == "replay-check":
+            result, replay_artifacts = _replay_check(
+                environment_config=config,
+                controller_config_path=arguments.controller_config,
+                episodes=arguments.episodes,
+                seed=seed,
+                versions=versions,
+                run_directory=run_directory,
+            )
+            extra_artifacts.extend(replay_artifacts)
+            if not result["gate_passed"]:
+                error_text = "Replay-check gate failed; see recorded comparison and branch artifacts."
     except Exception as error:
         error_text = f"{type(error).__name__}: {error}"
         print(f"REWIND {arguments.command}: FAIL - {error_text}", file=sys.stderr)

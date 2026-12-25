@@ -121,6 +121,28 @@ def test_transient_goal_hit_is_not_study_success_but_final_hold_is() -> None:
     assert is_study_success(False, [True] * 5, hold_steps=5) is False
 
 
+def test_controller_memory_round_trip_preserves_next_action() -> None:
+    state = make_state()
+    original = make_controller(state=state)
+    original.act(state)
+    snapshot = original.state_dict()
+    restored = make_controller(state=state)
+
+    restored.load_state_dict(snapshot)
+
+    assert restored.state_dict() == snapshot
+    assert np.array_equal(restored.act(state), original.act(state))
+
+
+def test_controller_rejects_incompatible_memory_version() -> None:
+    controller = make_controller()
+    snapshot = controller.state_dict()
+    snapshot["version"] = "unknown-controller-version"
+
+    with pytest.raises(ValueError, match="version or configuration"):
+        controller.load_state_dict(snapshot)
+
+
 def test_rejects_invalid_controller_config(tmp_path: Path) -> None:
     malformed = tmp_path / "controller.toml"
     malformed.write_text("[controller]\nposition_gain = NaN\n", encoding="utf-8")
