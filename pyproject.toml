@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rewind"
+version = "0.1.0"
+description = "A simulation-only research project for predictive manipulation recovery."
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "gymnasium>=1.4,<2",
+    "gymnasium-robotics>=1.4,<2",
+    "mujoco>=3.3,<5",
+    "numpy>=1.26,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+render = ["Pillow>=10,<12"]
+
+[project.scripts]
+rewind = "rewind.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
