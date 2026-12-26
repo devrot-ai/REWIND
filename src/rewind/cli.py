@@ -13,6 +13,27 @@ from rewind.config import EnvironmentConfig, load_config
 from rewind.control_config import load_controller_config
 from rewind.controller import CONTROLLER_VERSION
 from rewind.dataset import collect_dataset
+from rewind.dynamics import (
+    DEFAULT_DATASET,
+    DEFAULT_DYNAMICS_CONFIG,
+    evaluate_dynamics,
+    find_latest_checkpoint,
+    load_dynamics_settings,
+    train_dynamics,
+)
+from rewind.risk import (
+    DEFAULT_DATASET as DEFAULT_RISK_DATASET,
+    DEFAULT_RISK_CONFIG,
+    evaluate_risk,
+    find_latest_risk_checkpoint,
+    load_risk_settings,
+    train_risk,
+)
+from rewind.plan_demo import (
+    DEFAULT_DATASET as DEFAULT_PLANNER_DATASET,
+    DEFAULT_PLANNER_CONFIG,
+    run_plan_demo,
+)
 from rewind.experience_collection import audit_episode_store_with_regeneration, collect_episode_store
 from rewind.episode_store import PROFILE_ROOT_COUNTS
 from rewind.rescue_demo import DEFAULT_FORCE_LEVELS_N, run_rescue_demo
@@ -25,6 +46,7 @@ PACKAGE_DISTRIBUTIONS = {
     "mujoco": "mujoco",
     "numpy": "numpy",
     "pytest": "pytest",
+    "torch": "torch",
 }
 REQUIRED_DISTRIBUTIONS = ("gymnasium", "gymnasium-robotics", "mujoco", "numpy")
 
@@ -99,6 +121,58 @@ def build_parser() -> argparse.ArgumentParser:
     audit_parser.add_argument("--dataset", type=Path)
     audit_parser.add_argument("--config", type=Path, default=default_config_path())
     audit_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+
+    dynamics_train_parser = commands.add_parser(
+        "train-dynamics", help="train a CPU observation/action-conditioned dynamics model"
+    )
+    dynamics_train_parser.add_argument("--model", choices=("mlp", "gru"), required=True)
+    dynamics_train_parser.add_argument("--profile", choices=("smoke", "research"), default="smoke")
+    dynamics_train_parser.add_argument("--dataset", type=Path, default=project_root() / DEFAULT_DATASET)
+    dynamics_train_parser.add_argument("--dynamics-config", type=Path, default=DEFAULT_DYNAMICS_CONFIG)
+    dynamics_train_parser.add_argument("--config", type=Path, default=default_config_path())
+    dynamics_train_parser.add_argument("--seed", type=int)
+
+    dynamics_eval_parser = commands.add_parser(
+        "eval-dynamics", help="compare validation rollouts with persistence and constant-velocity baselines"
+    )
+    dynamics_eval_parser.add_argument("--split", choices=("validation",), default="validation")
+    dynamics_eval_parser.add_argument("--model", choices=("mlp", "gru"), default="mlp")
+    dynamics_eval_parser.add_argument("--dataset", type=Path, default=project_root() / DEFAULT_DATASET)
+    dynamics_eval_parser.add_argument("--checkpoint", type=Path)
+    dynamics_eval_parser.add_argument("--dynamics-config", type=Path, default=DEFAULT_DYNAMICS_CONFIG)
+    dynamics_eval_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    risk_train_parser = commands.add_parser(
+        "train-risk", help="train the Phase 06 loss-of-grasp risk predictors on CPU"
+    )
+    risk_train_parser.add_argument("--profile", choices=("smoke", "research"), default="smoke")
+    risk_train_parser.add_argument("--dataset", type=Path, default=project_root() / DEFAULT_RISK_DATASET)
+    risk_train_parser.add_argument("--risk-config", type=Path, default=DEFAULT_RISK_CONFIG)
+    risk_train_parser.add_argument("--config", type=Path, default=default_config_path())
+    risk_train_parser.add_argument("--seed", type=int)
+
+    risk_eval_parser = commands.add_parser(
+        "eval-risk", help="calibrate and evaluate early-warning alarms on root-disjoint validation roots"
+    )
+    risk_eval_parser.add_argument("--split", choices=("validation",), default="validation")
+    risk_eval_parser.add_argument("--dataset", type=Path, default=project_root() / DEFAULT_RISK_DATASET)
+    risk_eval_parser.add_argument("--checkpoint", type=Path)
+    risk_eval_parser.add_argument("--risk-config", type=Path, default=DEFAULT_RISK_CONFIG)
+    risk_eval_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    plan_parser = commands.add_parser(
+        "plan-demo", help="compare recovery skills with learned counterfactual dynamics on internal validation roots"
+    )
+    plan_parser.add_argument("--split", choices=("validation",), default="validation")
+    plan_parser.add_argument("--model", choices=("mlp", "gru"), default="mlp")
+    plan_parser.add_argument("--risk-model", choices=("logistic", "gru"), default="logistic")
+    plan_parser.add_argument("--dataset", type=Path, default=project_root() / DEFAULT_PLANNER_DATASET)
+    plan_parser.add_argument("--checkpoint", type=Path)
+    plan_parser.add_argument("--risk-checkpoint", type=Path)
+    plan_parser.add_argument("--planner-config", type=Path, default=DEFAULT_PLANNER_CONFIG)
+    plan_parser.add_argument("--risk-config", type=Path, default=DEFAULT_RISK_CONFIG)
+    plan_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+    plan_parser.add_argument("--config", type=Path, default=default_config_path())
 
     replay_parser = commands.add_parser(
         "replay-check", help="verify deterministic mid-episode rewind, replay, and isolated recovery branches"
@@ -668,6 +742,139 @@ def main(argv: list[str] | None = None) -> int:
             extra_artifacts.extend(audit_artifacts)
             if not result["gate_passed"]:
                 error_text = "Episode-store audit gate failed; inspect the reported checks and label prevalence."
+        elif arguments.command == "train-dynamics":
+            settings = load_dynamics_settings(arguments.dynamics_config)
+            checkpoint_path = run_directory / f"dynamics-{arguments.model}.pt"
+            result = train_dynamics(
+                dataset_directory=arguments.dataset,
+                model_type=arguments.model,
+                profile=arguments.profile,
+                checkpoint_path=checkpoint_path,
+                settings=settings,
+                seed=arguments.seed,
+            )
+            training_metrics_path = run_directory / "dynamics-training.json"
+            training_metrics_path.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            extra_artifacts.extend(
+                [str(checkpoint_path.relative_to(root)), str(training_metrics_path.relative_to(root))]
+            )
+            print(
+                f"REWIND dynamics training: PASS ({arguments.model}, best epoch {result['best_epoch']}, "
+                f"5-step validation position error {result['best_validation_5_step_position_error_m']:.6f} m)"
+            )
+            print(f"Checkpoint: {checkpoint_path.relative_to(root)}")
+        elif arguments.command == "eval-dynamics":
+            settings = load_dynamics_settings(arguments.dynamics_config)
+            checkpoint_path = arguments.checkpoint or find_latest_checkpoint(arguments.model, root)
+            result = evaluate_dynamics(
+                dataset_directory=arguments.dataset,
+                checkpoint_path=checkpoint_path,
+                split=arguments.split,
+                output_directory=run_directory,
+                settings=settings,
+            )
+            extra_artifacts.extend(
+                [
+                    str((run_directory / "dynamics-metrics.json").relative_to(root)),
+                    str((run_directory / "failure-rollout.svg").relative_to(root)),
+                ]
+            )
+            print(f"REWIND dynamics evaluation: PASS ({result['window_count']} validation windows)")
+            print(f"Validation source: {result['actual_validation_source']}")
+            for name, metrics in result["models"].items():
+                horizon20 = metrics["by_horizon"]["20"]["all"]
+                print(
+                    f"  {name}: cube={horizon20['cube_position_error_cm']:.3f} cm, "
+                    f"gripper={horizon20['gripper_position_error_cm']:.3f} cm, "
+                    f"20-step runtime={metrics['mean_20_step_rollout_runtime_ms']:.3f} ms"
+                )
+            print(f"Failure plot: {(run_directory / 'failure-rollout.svg').relative_to(root)}")
+        elif arguments.command == "train-risk":
+            settings = load_risk_settings(arguments.risk_config)
+            checkpoint_path = run_directory / "risk-model.pt"
+            result = train_risk(
+                dataset_directory=arguments.dataset,
+                profile=arguments.profile,
+                checkpoint_path=checkpoint_path,
+                settings=settings,
+                seed=arguments.seed,
+            )
+            training_metrics_path = run_directory / "risk-training.json"
+            training_metrics_path.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            extra_artifacts.extend(
+                [str(checkpoint_path.relative_to(root)), str(training_metrics_path.relative_to(root))]
+            )
+            print(
+                f"REWIND risk training: PASS ({result['training_sample_count']} fit windows, "
+                f"{result['training_class_counts']['positive']} positive, "
+                f"{result['forecast_horizon_steps']} steps/{result['forecast_horizon_seconds']:.3f} s)"
+            )
+            print(f"Checkpoint: {checkpoint_path.relative_to(root)}")
+        elif arguments.command == "eval-risk":
+            settings = load_risk_settings(arguments.risk_config)
+            checkpoint_path = arguments.checkpoint or find_latest_risk_checkpoint(root)
+            result = evaluate_risk(
+                dataset_directory=arguments.dataset,
+                checkpoint_path=checkpoint_path,
+                split=arguments.split,
+                output_directory=run_directory,
+                settings=settings,
+            )
+            metrics_path = run_directory / "risk-metrics.json"
+            metrics_path.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            extra_artifacts.extend(
+                [
+                    str(metrics_path.relative_to(root)),
+                    str((run_directory / "risk-reliability.svg").relative_to(root)),
+                    str((run_directory / "risk-traces.csv").relative_to(root)),
+                ]
+            )
+            print(
+                f"REWIND risk evaluation: {result['status']} ({result['validation_sample_count']} validation windows; "
+                f"horizon {result['horizon_seconds']:.3f} s)"
+            )
+            for name, metrics in result["models"].items():
+                print(
+                    f"  {name}: PR-AUC={metrics['precision_recall_auc_average_precision']}, "
+                    f"Brier={metrics['brier_score']:.5f}, event recall={metrics['event_recall']}, "
+                    f"false alarms/100 clean episodes={metrics['false_alarms_per_100_clean_episodes']}"
+                )
+            print(f"Report: {metrics_path.relative_to(root)}")
+            print(f"Reliability plot: {(run_directory / 'risk-reliability.svg').relative_to(root)}")
+            print(f"Time-aligned traces: {(run_directory / 'risk-traces.csv').relative_to(root)}")
+        elif arguments.command == "plan-demo":
+            dynamics_checkpoint_path = arguments.checkpoint or find_latest_checkpoint(arguments.model, root)
+            risk_checkpoint_path = arguments.risk_checkpoint or find_latest_risk_checkpoint(root)
+            result, planner_artifacts = run_plan_demo(
+                dataset_directory=arguments.dataset,
+                dynamics_checkpoint_path=dynamics_checkpoint_path,
+                risk_checkpoint_path=risk_checkpoint_path,
+                split=arguments.split,
+                dynamics_model_type=arguments.model,
+                risk_model_type=arguments.risk_model,
+                environment_config=config,
+                controller_config=load_controller_config(arguments.controller_config),
+                output_directory=run_directory,
+                planner_config_path=arguments.planner_config,
+                risk_config_path=arguments.risk_config,
+            )
+            extra_artifacts.extend(
+                str(Path(path).resolve().relative_to(root)) for path in planner_artifacts
+            )
+            initial_decision = result["initial_decision"]
+            print(
+                f"REWIND counterfactual planner: {result['status']} "
+                f"(root {result['root_scene_id']}, {len(initial_decision['candidates'])} candidates; "
+                f"chosen {initial_decision['executed_skill_after_warning_gate']})"
+            )
+            print(
+                f"Planning latency: median={result['timing']['planning_median_ms']:.3f} ms, "
+                f"p95={result['timing']['planning_p95_ms']:.3f} ms vs "
+                f"{result['timing']['one_control_period_ms']:.3f} ms control period; "
+                f"mode={result['timing']['execution_mode']}"
+            )
+            print(f"Decision ledger: {(run_directory / 'decision-ledger.jsonl').relative_to(root)}")
+            print(f"Outcome report: {(run_directory / 'planner-metrics.json').relative_to(root)}")
         elif arguments.command == "replay-check":
             result, replay_artifacts = _replay_check(
                 environment_config=config,

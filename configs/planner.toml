@@ -1,0 +1,20 @@
+[planning]
+short_horizon_steps = 10
+selection_horizon_steps = 30
+replan_interval_steps = 10
+skill_commitment_steps = 10
+maximum_interventions = 2
+cooldown_steps = 10
+maximum_input_z = 12.0
+
+[cost]
+support_weight = 8.0
+goal_weight = 1.0
+effort_weight = 0.15
+switching_weight = 0.25
+uncertainty_weight = 0.5
+
+[evaluation]
+privileged_commitment_steps = 30
+latency_warmup_calls = 1
+latency_measurement_calls = 5

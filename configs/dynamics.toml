@@ -1,0 +1,20 @@
+[model]
+mlp_hidden_sizes = [128, 128]
+gru_hidden_size = 64
+history_length = 8
+
+[training]
+learning_rate = 0.001
+batch_size = 64
+gradient_clip_norm = 1.0
+early_stopping_patience = 8
+smoke_epochs = 3
+research_epochs = 100
+smoke_max_examples_per_epoch = 4096
+seed = 20261226
+internal_validation_fraction = 0.2
+
+[evaluation]
+horizons = [1, 5, 10, 20]
+max_windows = 64
+near_contact_threshold_m = 0.06

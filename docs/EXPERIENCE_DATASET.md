@@ -4,7 +4,7 @@
 
 **Legacy package schema ID:** `rewind-experience-v1`
 
-**Status:** The current split-safe episode store collects and audits training-only clean, disturbed, and reactive-recovery branches. Model training is not implemented.
+**Status:** The current split-safe episode store collects and audits training-only clean, disturbed, and reactive-recovery branches. Phase 05 dynamics training and recorded-action rollout evaluation are documented in `docs/DYNAMICS_MODEL.md`; the frozen validation and test cohorts remain uncollected and untouched.
 
 The first section below preserves the `rewind-experience-v1` nominal package contract used by the legacy `collect-dataset` command. The current `rewind-episode-store-v1` format is specified at the end of this document. Existing baseline and rescue-demo artifacts remain diagnostic outputs; they are not canonical training samples. In particular, they do not contain the full observation and reward for every transition, and branch trace state fields are recorded after the action even though `state_index` identifies the pre-action state. Do not convert those rows directly into transitions without reconstructing and validating both endpoint observations.
 

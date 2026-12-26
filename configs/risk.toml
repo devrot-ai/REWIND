@@ -1,0 +1,24 @@
+[model]
+history_length = 8
+gru_hidden_size = 64
+
+[training]
+learning_rate = 0.001
+batch_size = 64
+gradient_clip_norm = 1.0
+smoke_epochs = 3
+research_epochs = 50
+smoke_max_examples_per_epoch = 4096
+seed = 20261226
+training_fraction = 0.6
+calibration_fraction = 0.2
+
+[alarm]
+minimum_dwell_steps = 2
+release_threshold_ratio = 0.5
+cooldown_steps = 10
+false_alarms_per_100_clean_episodes = 5.0
+minimum_useful_event_recall = 0.0
+
+[evaluation]
+horizon_steps = 10

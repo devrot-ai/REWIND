@@ -18,6 +18,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
 render = ["Pillow>=10,<12"]
+training = ["torch>=2.2,<3"]
 
 [project.scripts]
 rewind = "rewind.cli:main"
