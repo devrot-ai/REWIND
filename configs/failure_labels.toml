@@ -1,0 +1,6 @@
+[loss_of_grasp]
+forecast_horizon_steps = 10
+minimum_verified_lift_m = 0.05
+relative_drop_m = 0.05
+physical_separation_m = 0.04
+sustained_steps = 3

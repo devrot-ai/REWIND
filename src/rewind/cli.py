@@ -12,6 +12,9 @@ from rewind.baseline import BaselineRun, run_baseline, stage_transition_trace
 from rewind.config import EnvironmentConfig, load_config
 from rewind.control_config import load_controller_config
 from rewind.controller import CONTROLLER_VERSION
+from rewind.dataset import collect_dataset
+from rewind.experience_collection import audit_episode_store_with_regeneration, collect_episode_store
+from rewind.episode_store import PROFILE_ROOT_COUNTS
 from rewind.rescue_demo import DEFAULT_FORCE_LEVELS_N, run_rescue_demo
 from rewind.environment import register_robotics_environments, render_rgb_diagnostic, run_smoke
 from rewind.replay_check import run_replay_check
@@ -72,6 +75,30 @@ def build_parser() -> argparse.ArgumentParser:
     baseline_parser.add_argument("--seed", type=int, default=100)
     baseline_parser.add_argument("--config", type=Path, default=default_config_path())
     baseline_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+
+    dataset_parser = commands.add_parser(
+        "collect-dataset", help="collect validated nominal experience from frozen development seeds"
+    )
+    dataset_parser.add_argument("--episodes", type=int, default=20)
+    dataset_parser.add_argument("--config", type=Path, default=default_config_path())
+    dataset_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+    dataset_parser.add_argument("--output", type=Path, default=project_root() / "artifacts" / "datasets")
+
+    collect_parser = commands.add_parser(
+        "collect", help="collect a split-safe, resumable versioned episode store"
+    )
+    collect_parser.add_argument("--profile", choices=tuple(PROFILE_ROOT_COUNTS), default="smoke")
+    collect_parser.add_argument("--config", type=Path, default=default_config_path())
+    collect_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+    collect_parser.add_argument("--output", type=Path)
+    collect_parser.add_argument("--resume", action="store_true")
+
+    audit_parser = commands.add_parser(
+        "audit-data", help="validate episode alignment, splits, labels, leakage, and deterministic regeneration"
+    )
+    audit_parser.add_argument("--dataset", type=Path)
+    audit_parser.add_argument("--config", type=Path, default=default_config_path())
+    audit_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
 
     replay_parser = commands.add_parser(
         "replay-check", help="verify deterministic mid-episode rewind, replay, and isolated recovery branches"
@@ -384,6 +411,154 @@ def _rescue_demo(
     }, paths
 
 
+def _collect_dataset(
+    environment_config: EnvironmentConfig,
+    controller_config_path: Path,
+    episodes: int,
+    output_directory: Path,
+    run_id: str,
+    versions: dict[str, str],
+) -> tuple[dict[str, object], list[str]]:
+    _check_required_packages(versions)
+    controller_config = load_controller_config(controller_config_path)
+    collected = collect_dataset(
+        environment_config=environment_config,
+        controller_config=controller_config,
+        episodes=episodes,
+        run_id=run_id,
+        output_root=output_directory,
+    )
+    dataset_directory = Path(collected["dataset_directory"])
+    try:
+        dataset_path = str(dataset_directory.relative_to(project_root()))
+    except ValueError:
+        dataset_path = str(dataset_directory)
+    artifacts = [f"{dataset_path}\\manifest.json"]
+    print(f"REWIND dataset collection: PASS ({collected['trajectory_count']} nominal trajectories)")
+    print(f"Development study successes: {collected['study_success_count']}/{collected['trajectory_count']}")
+    print(f"Dataset package: {dataset_directory}")
+    print("Pair trajectories: 0 (disturbance/recovery collection is not implemented)")
+    result = {
+        "dataset_id": collected["dataset_id"],
+        "dataset_directory": dataset_path,
+        "trajectory_count": collected["trajectory_count"],
+        "study_success_count": collected["study_success_count"],
+        "pair_count": 0,
+        "source_commit": collected["source_commit"],
+        "artifacts": artifacts,
+    }
+    return result, artifacts
+
+
+def _latest_episode_store() -> Path:
+    dataset_root = project_root() / "artifacts" / "datasets"
+    stores = [path.parent for path in dataset_root.rglob("store.json") if path.is_file()] if dataset_root.exists() else []
+    if not stores:
+        raise FileNotFoundError(f"No episode store found beneath {dataset_root}; run `python -m rewind collect` first.")
+    return max(stores, key=lambda path: path.stat().st_mtime)
+
+
+def _collect_experience_store(
+    environment_config: EnvironmentConfig,
+    controller_config_path: Path,
+    profile: str,
+    output_directory: Path | None,
+    resume: bool,
+    run_id: str,
+    versions: dict[str, str],
+) -> tuple[dict[str, object], list[str]]:
+    _check_required_packages(versions)
+    if resume and output_directory is None:
+        raise ValueError("--resume requires --output to identify the existing episode store.")
+    controller_config = load_controller_config(controller_config_path)
+    if output_directory is None:
+        output_directory = project_root() / "artifacts" / "datasets" / f"{run_id}-episode-store-{profile}"
+    collected = collect_episode_store(
+        environment_config=environment_config,
+        controller_config=controller_config,
+        profile=profile,
+        output_directory=output_directory,
+        run_id=run_id,
+        resume=resume,
+    )
+    directory = Path(collected["dataset_directory"])
+    audit = collected["audit"]
+    summary = collected["summary"]
+    print(f"REWIND dataset collection: {'PASS' if audit['gate_passed'] else 'PARTIAL'}")
+    print(f"Profile: {profile}; training roots: {summary['completed_clean_roots']}/{summary['target_training_roots']}")
+    print(
+        f"Episodes: {audit['episode_count']}; paired disturbance branches: {audit['pair_count']}; "
+        f"reusable snapshots: {audit['snapshot_count']}; attempted cases: {audit['attempt_count']} "
+        f"({audit['attempt_record_count']} JSONL records)"
+    )
+    print(
+        f"Successful clean episodes: {audit['successful_clean_episode_count']}; "
+        f"difficult disturbed-baseline failures: {audit['disturbed_baseline_study_failures']}"
+    )
+    print(f"Loss-of-grasp forecast classes (train): {audit['loss_forecast_count_by_class']}")
+    print(f"Forecast counts by event and policy: {audit['loss_forecast_counts_by_event_and_policy']}")
+    print(f"Episode counts by event and policy: {audit['episode_counts_by_event_and_policy']}")
+    print(f"Study outcomes by event and policy: {audit['study_outcomes_by_event_and_policy']}")
+    print(f"Paired recovery outcomes: {audit['paired_recovery_outcome_counts']}")
+    print(f"Recovery triggers by skill: {audit['recovery_trigger_counts_by_skill']}")
+    print(f"Technical failures: {audit['technical_failure_count']}")
+    print(
+        f"Pilot resource estimate: {summary['store_bytes']} bytes, {summary['elapsed_seconds']:.1f} CPU seconds; "
+        f"200-root estimate {summary['estimated_200_root_bytes']:.0f} bytes / "
+        f"{summary['estimated_200_root_cpu_seconds']:.0f} seconds"
+    )
+    print(f"Episode store: {directory}")
+    artifacts = [str(directory / name) for name in ("store.json", "manifest.jsonl", "splits.json", "audit.json")]
+    result = {
+        "dataset_directory": str(directory),
+        "profile": profile,
+        "summary": summary,
+        "audit": audit,
+        "artifacts": artifacts,
+    }
+    return result, artifacts
+
+
+def _audit_experience_store(
+    dataset_directory: Path | None,
+    environment_config: EnvironmentConfig,
+    controller_config_path: Path,
+    run_id: str,
+    versions: dict[str, str],
+) -> tuple[dict[str, object], list[str]]:
+    _check_required_packages(versions)
+    controller_config = load_controller_config(controller_config_path)
+    store_directory = _latest_episode_store() if dataset_directory is None else dataset_directory.resolve()
+    audit = audit_episode_store_with_regeneration(
+        store_directory,
+        environment_config,
+        controller_config,
+        run_id,
+    )
+    print(f"REWIND data audit: {'PASS' if audit['gate_passed'] else 'FAIL'}")
+    print(f"Dataset: {store_directory}")
+    print(f"Frozen split checksum: {audit['frozen_split_checksum']}")
+    print(f"Root counts by split: {audit['root_counts_by_split']}")
+    print(f"Assigned root counts by split: {audit['assigned_root_counts_by_split']}")
+    print(f"Trajectory counts by split: {audit['trajectory_counts_by_split']}")
+    print(f"Loss-of-grasp events: {audit['loss_of_grasp_event_count']}")
+    print(f"Loss forecast censors by reason: {audit['loss_forecast_censor_counts_by_reason']}")
+    print(f"Training forecast classes: {audit['loss_forecast_count_by_class']}")
+    print(f"Forecast counts by event and policy: {audit['loss_forecast_counts_by_event_and_policy']}")
+    print(f"Episode counts by event and policy: {audit['episode_counts_by_event_and_policy']}")
+    print(f"Study outcomes by event and policy: {audit['study_outcomes_by_event_and_policy']}")
+    print(f"Paired recovery outcomes: {audit['paired_recovery_outcome_counts']}")
+    print(f"Recovery triggers by skill: {audit['recovery_trigger_counts_by_skill']}")
+    print(f"Technical failures: {audit['technical_failure_count']}")
+    print(f"Checks: {audit['checks']}")
+    print(f"Deterministic regeneration: {audit['deterministic_regeneration']}")
+    try:
+        artifacts = [str((store_directory / "audit.json").relative_to(project_root()))]
+    except ValueError:
+        artifacts = [str(store_directory / "audit.json")]
+    return {**audit, "artifacts": artifacts}, artifacts
+
+
 def _write_run_manifest(
     run_directory: Path,
     run_id: str,
@@ -459,6 +634,40 @@ def main(argv: list[str] | None = None) -> int:
                 run_directory=run_directory,
             )
             extra_artifacts.extend(baseline_artifacts)
+        elif arguments.command == "collect-dataset":
+            result, dataset_artifacts = _collect_dataset(
+                environment_config=config,
+                controller_config_path=arguments.controller_config,
+                episodes=arguments.episodes,
+                output_directory=arguments.output,
+                run_id=run_id,
+                versions=versions,
+            )
+            extra_artifacts.extend(dataset_artifacts)
+        elif arguments.command == "collect":
+            result, dataset_artifacts = _collect_experience_store(
+                environment_config=config,
+                controller_config_path=arguments.controller_config,
+                profile=arguments.profile,
+                output_directory=arguments.output,
+                resume=arguments.resume,
+                run_id=run_id,
+                versions=versions,
+            )
+            extra_artifacts.extend(dataset_artifacts)
+            if not result["audit"]["gate_passed"]:
+                error_text = "Episode-store pilot gate failed; inspect audit.json and technical_failures.jsonl."
+        elif arguments.command == "audit-data":
+            result, audit_artifacts = _audit_experience_store(
+                dataset_directory=arguments.dataset,
+                environment_config=config,
+                controller_config_path=arguments.controller_config,
+                run_id=run_id,
+                versions=versions,
+            )
+            extra_artifacts.extend(audit_artifacts)
+            if not result["gate_passed"]:
+                error_text = "Episode-store audit gate failed; inspect the reported checks and label prevalence."
         elif arguments.command == "replay-check":
             result, replay_artifacts = _replay_check(
                 environment_config=config,

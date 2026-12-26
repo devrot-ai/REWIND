@@ -2,7 +2,7 @@
 
 ## Purpose and phase boundary
 
-REWIND is a simulation-only research project investigating whether a compact learned world model can predict manipulation failures and compare recovery actions from identical starting states. The benchmark task is Gymnasium Robotics `FetchPickAndPlace-v4`; no hardware or paid service is required. Phase 00 established the environment contract. Phase 01 adds a deterministic scripted controller and a fixed development subset. Phase 02 adds deterministic snapshots, rewind, and isolated branches. Phase 03 adds controlled disturbances and observable-state recovery skills; no learned policy, model, or training loop exists yet.
+REWIND is a simulation-only research project investigating whether a compact learned world model can predict manipulation failures and compare recovery actions from identical starting states. The benchmark task is Gymnasium Robotics `FetchPickAndPlace-v4`; no hardware or paid service is required. Phase 00 established the environment contract. Phase 01 adds a deterministic scripted controller and a fixed development subset. Phase 02 adds deterministic snapshots, rewind, and isolated branches. Phase 03 adds controlled disturbances and observable-state recovery skills. Phase 04 adds a split-safe episode store and a 30-root training pilot; no learned policy, model, or training loop exists yet.
 
 Phase 00 establishes the local simulator, task registration, deterministic smoke procedure, configuration validation, and run metadata. Smoke actions are all-zero environment actions and are only a runtime check; they are not a controller or evidence of task competence. Phase 01 controller inputs come from the public observation mapping; simulator timing and the environment's documented goal threshold are run metadata, not hidden state supplied to a learned policy.
 
@@ -55,6 +55,18 @@ Phase 00 establishes the local simulator, task registration, deterministic smoke
 The clock convention is fixed: state `s[t]` is observed before action `a[t]`; that action produces state `s[t+1]`. A trajectory containing `T` actions therefore contains `T+1` observations. Any later dataset or model code must preserve this indexing without shifting labels.
 
 Store MuJoCo simulator snapshots as `float64` and separate from `float32` machine-learning features. Do not silently cast snapshots into the model representation or use hidden simulator state to improve a learned policy; define and test each representation boundary explicitly.
+
+The legacy nominal dataset contract is `rewind-experience-v1`; the current split-safe episode-store contract is `rewind-episode-store-v1`. Both formats and the label protocol are documented in `docs/EXPERIENCE_DATASET.md`. Existing baseline and rescue-demo traces are diagnostic artifacts, not canonical transitions. `src/rewind/dataset.py` retains the nominal development collector; `src/rewind/experience_collection.py` writes the current episode store and branches only from training roots.
+
+## Phase 04 dataset collection and evaluation-split contract
+
+- `python -m rewind collect --profile smoke|pilot|research` collects 1, 30, or 200 train roots. The research profile is opt-in. The legacy `collect-dataset` command remains for the frozen development-seed package and is not mixed into this store.
+- Before any variants are generated, `splits.json` freezes the stable SHA-256 root mapping and checksum. All trajectories, branch siblings, paired alternatives, labels, and windows inherit the one root group. The pilot runs only train roots; a deterministic validation calibration subset and fresh held-out disturbance test roots are recorded but untouched. Development demonstration roots and the reserved final evaluation seed list are excluded and never loaded.
+- Store transition alignment is `observations[T+1,31]`, requested/applied actions `[T,4]`, rewards/native flags/controller stages/event flags `[T]`, and verified-lift supervision `[T+1]`. Simulator snapshots are separately compressed/indexed archival state and never enter `derive_model_inputs`.
+- Learner observations are made only from the positive allowlist of public `FetchState` features. Future actions, labels, study outcomes, seeds, branch outcomes, event schedules, simulator internals, and snapshots are supervision/provenance only. Scalers are fitted and revalidated against training rows only.
+- Loss-of-grasp onset requires a configured verified lift, a sustained `0.05 m` relative vertical drop plus `0.04 m` physical relative separation for three states. The label records the first qualifying state, not confirmation; the next-10-step target ignores onset/post-onset, active-intervention, recovery-policy, and right-censored windows. Missed initial grasp, intentional release, and time-limit censoring remain distinct from loss positives.
+- Episode records are append-only with checksummed array payloads; snapshot payloads are separately indexed and checksummed. `--resume` recovers committed episode records without duplicate trajectory IDs. Technical errors have a separate JSONL table and never become task-negative labels. Full video is not saved by default.
+- `python -m rewind audit-data` checks split isolation, payload/snapshot checksums, finite values, first/last alignment, model-input leakage, training-only scaling, paired branch integrity, both forecast classes, and a regenerated clean episode's array digest. The audit never runs held-out or official evaluation roots.
 
 ## Reproducibility and artifacts
 
