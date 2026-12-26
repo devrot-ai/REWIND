@@ -1,0 +1,90 @@
+[protocol]
+id = "rewind-phase09-controlled-benchmark-v1"
+frozen_date = "2026-12-26"
+primary_outcome = "study_success"
+bootstrap_seed = 20261226
+bootstrap_replicates = 10000
+
+[environment]
+config = "configs/default.toml"
+controller_config = "configs/controller.toml"
+controller_version = "phase01-scripted-v1.1"
+task_id = "FetchPickAndPlace-v4"
+max_episode_steps = 100
+expected_control_period_s = 0.04
+action_bounds = [-1.0, 1.0]
+study_hold_steps = 5
+
+[versions]
+gymnasium = "1.4.0"
+gymnasium-robotics = "1.4.3"
+mujoco = "4.2.0"
+numpy = "2.4.6"
+torch = "2.16.0+cpu"
+
+[models]
+dataset = "artifacts/datasets/phase04-pilot-final-20261226"
+split_checksum_sha256 = "67975996264a6009742aac10c293723a6be240063bb0ae7567a270b68378393a"
+dynamics_model = "mlp"
+dynamics_checkpoint = "artifacts/runs/20261226T101139-64778611d0aa4d03a56b481a74941d92/dynamics-mlp.pt"
+dynamics_checkpoint_sha256 = "8beaaa47f1374fd35840e9aa460a61199ecae3afa80b0635da824304bc692185"
+dynamics_training_run = "20261226T101139-64778611d0aa4d03a56b481a74941d92"
+risk_model = "logistic"
+risk_checkpoint = "artifacts/runs/20261226T101159-87ef9e810de14d6080d766cca394bf59/risk-model.pt"
+risk_checkpoint_sha256 = "3a0a027929d368b81c23ad28bdca80cc3a2b4eb8e521f8f8228b4e36a0e80e62"
+risk_training_run = "20261226T101159-87ef9e810de14d6080d766cca394bf59"
+
+[planner]
+config = "configs/planner.toml"
+short_horizon_steps = 10
+selection_horizon_steps = 30
+replan_interval_steps = 10
+skill_commitment_steps = 10
+maximum_interventions = 2
+cooldown_steps = 10
+maximum_input_z = 12.0
+support_weight = 8.0
+goal_weight = 1.0
+effort_weight = 0.15
+switching_weight = 0.25
+uncertainty_weight = 0.5
+
+[warning]
+config = "configs/risk.toml"
+model = "logistic"
+threshold = 0.9384186655570098
+minimum_dwell_steps = 2
+release_threshold_ratio = 0.5
+cooldown_steps = 10
+temperature = 1.0
+calibrated = false
+
+[relative_trigger]
+displacement_m = 0.025
+sustained_steps = 3
+cooldown_steps = 15
+only_after_verified_lift = true
+
+[disturbances.familiar]
+kind = "gripper_open"
+start_step = 25
+duration_steps = 3
+open_action = 1.0
+
+[disturbances.heldout]
+kind = "lateral_force"
+start_step = 25
+duration_steps = 3
+force_newtons = [5.0, 0.0, 0.0]
+
+[sampling]
+smoke_profile = "one_development_root_per_condition"
+frozen_test_profile = "20_reserved_roots_clean_and_familiar_plus_20_fresh_roots_clean_and_heldout"
+familiar_test_seed_file = "configs/evaluation_seeds.json"
+development_seed_file = "configs/development_seeds.json"
+heldout_roots_from_frozen_split = true
+
+[arms]
+names = ["A", "B", "C", "D", "E"]
+primary_comparison = ["D", "B"]
+fixed_recovery_skill = "RETRY_FROM_ABOVE"

@@ -1,0 +1,44 @@
+name: CPU research smoke
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-python-311:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install locked CPU dependencies and project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --extra-index-url 'https://download.pytorch.org/whl/cpu' -r requirements-lock-win-py311-release.txt
+          python -m pip install --no-deps -e .
+          python -m pip check
+      - name: Run regression suite and core simulation checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pytest -q tests
+          python -m rewind doctor
+          python -m rewind smoke --seed 42
+          python -m rewind replay-check --seed 100 --episodes 1
+      - name: Collect and audit the bounded CPU pilot
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m rewind collect --profile pilot --output artifacts\datasets\phase09-ci-pilot
+          python -m rewind audit-data --dataset artifacts\datasets\phase09-ci-pilot
+      - name: Train smoke models and run paired planner benchmark
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m rewind train-dynamics --model mlp --profile smoke --dataset artifacts\datasets\phase09-ci-pilot
+          python -m rewind train-risk --profile smoke --dataset artifacts\datasets\phase09-ci-pilot
+          python -m rewind plan-demo --split validation --dataset artifacts\datasets\phase09-ci-pilot --model mlp --risk-model logistic
+          python -m rewind benchmark --profile smoke --dataset artifacts\datasets\phase09-ci-pilot

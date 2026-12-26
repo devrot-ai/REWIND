@@ -19,6 +19,7 @@ dependencies = [
 dev = ["pytest>=8,<10"]
 render = ["Pillow>=10,<12"]
 training = ["torch>=2.2,<3"]
+viewer = ["streamlit>=1.50,<2", "plotly>=5.24,<7"]
 
 [project.scripts]
 rewind = "rewind.cli:main"

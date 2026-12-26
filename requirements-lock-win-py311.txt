@@ -23,6 +23,6 @@ pluggy==1.7.0
 Pygments==2.21.1
 PyOpenGL==4.0.0
 pytest==9.2.0
-setuptools==65.5.0
+setuptools==80.9.0
 typing_extensions==4.16.0
 websockets==17.4

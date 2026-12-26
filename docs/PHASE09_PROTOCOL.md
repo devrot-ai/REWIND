@@ -1,0 +1,31 @@
+# Phase 09 — frozen controlled-benchmark protocol
+
+**Protocol ID:** `rewind-phase09-controlled-benchmark-v1`
+
+**Freeze date:** 2026-12-26
+
+**Current evidence class:** pilot. The pre-existing Phase 05/06 weights and threshold were selected using internal partitions of collected Phase 04 training roots; the assigned official validation cohort has no episodes. Freezing these choices prevents test-directed changes but does not turn the internal selection into independent validation.
+
+## Frozen inputs
+
+The machine-readable settings are in `configs/benchmark.toml`. The protocol pins the Phase 04 split checksum (`67975996264a6009742aac10c293723a6be240063bb0ae7567a270b68378393a`), controller version/config, Phase 05 MLP checkpoint, Phase 06 logistic checkpoint, Phase 07 planner weights, 10-step risk threshold/protocol, task and episode horizon. The checkpoint files are local run artifacts and are identified by their SHA-256 values and training run IDs in the TOML; they are not checked into Git. The score threshold is `0.9384186655570098`; it was selected on a six-root internal training-root holdout under the five-false-alarms-per-100-clean-episodes validation rule. Temperature scaling was rejected at a search boundary, so `temperature=1.0` and `calibrated=false` are frozen. Do not interpret risk scores as recovery success probabilities.
+
+The planner compares a common 10-step prefix and 30-step selection horizon with a 10-step replan interval, 10-step commitment, at most two interventions, 10-step cooldown, and the pinned support/goal/effort/switching/uncertainty weights. All policies use the same controller, four bounded actions in `[-1,1]`, 100-step deadline, control period (measured from the environment, expected `0.040 s`), and task-success rule (verified lift followed by five consecutive in-threshold final states).
+
+## Cohorts and matched scenarios
+
+- `smoke` uses the first frozen development scene in `configs/development_seeds.json`; it is a software check and is never included in benchmark claims.
+- `frozen-test` pairs every policy on 20 reserved Phase 01 evaluation seeds for clean and familiar gripper-opening scenarios, and on 20 disjoint test-split roots for both a clean control and a held-out lateral-force scenario. The disturbance is scheduled at one-based step 25 for three steps in all arms. Held-out root IDs come only from the checksummed Phase 04 split manifest; they are used as assigned, with no post-outcome filtering or seed replacement. The 20 reserved Phase 01 seeds were already selected by the documented airborne-goal rule; the held-out root pool is an independent, unfiltered root sample, so its initial goal-height distribution must be reported separately. This is 80 matched scenarios and 400 assigned policy episodes before technical failures, a fixed pilot rather than a power-calculated confirmatory study. The prior 30-root collection estimate is approximately 169 CPU seconds for 330 stored trajectories; benchmark wall/CPU time and actual completion counts are reported from the run.
+- Each policy/scenario is reset from the same seed. The test unit for resampling is the root scene, with clean/familiar siblings and all policy outcomes kept together. Development scenes, familiar disturbed scenes, and held-out disturbance scenes are reported separately.
+
+The five arms are: **A** scripted controller; **B** 2.5 cm, 3-step sustained relative-motion trigger with fixed `RETRY_FROM_ABOVE`; **C** learned risk warning followed by the same fixed skill; **D** learned risk warning gating the Phase 07 world-model ranker; **E** relative-motion trigger gating that same ranker. Interventions are only eligible after observed verified lift. No policy receives the future event schedule, future state, event kind, seed, branch outcome, or privileged simulator state. The online ranker receives current/past public observations and past requested commands; each candidate is simulated only by the learned dynamics model. Disturbance application is confined to the environment wrapper.
+
+## Outcomes and analysis
+
+The primary outcome is intention-to-treat binary study success over all assigned disturbed scenarios (familiar plus held-out), with `D - B` expressed in percentage points. A technical failure remains explicitly counted as technical and contributes no attained success in this assigned-episode denominator; report assigned, completed, successful, technical failures, and censored cases separately for every arm/condition. Also report paired clean `D - B` degradation, A-failed rescue (`policy success / complete A failures`), A-succeeded harm (`policy failure / complete A successes`), warning/intervention frequency, one-step cube/gripper errors in centimetres (contact/free-motion split), and p95 decision latency against the measured 40 ms period. Every ratio emits its numerator and denominator; if its denominator is zero the estimate is `null`.
+
+Paired 95% percentile intervals resample root scenes (10,000 replicates, seed `20261226`); siblings remain in one draw. This quantifies scene uncertainty only; it does not represent training-seed variation. No frames, checkpoints, action alternatives, or sibling trajectories are treated as independent samples. Privileged simulator branching is not part of the deployed arms or the primary estimate.
+
+## Test-set lock and change policy
+
+Before frozen evaluation, the runner verifies `configs/phase09-freeze.json`, the settings/config/checkpoint/split checksums, and the measured task/version assumptions. Run only the explicit command in `docs/REPRODUCING.md`. Do not change controller, checkpoint, risk threshold, planner costs, scenarios, exclusions, or primary outcome after test outcomes are read. A code correction that changes evaluated behavior, any threshold/model/cost tuning, or protocol amendment retires this exposed test set; a new untouched test cohort is required for a confirmatory claim. Phase 09 remains partial until the official validation/calibration collection exists, the pilot evidence is independently reproduced, and source/data/model licensing is resolved.

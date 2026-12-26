@@ -34,6 +34,11 @@ from rewind.plan_demo import (
     DEFAULT_PLANNER_CONFIG,
     run_plan_demo,
 )
+from rewind.replay_viewer import (
+    DEFAULT_REPLAY_DATASET,
+    export_demo_bundle,
+    find_latest_planner_run,
+)
 from rewind.experience_collection import audit_episode_store_with_regeneration, collect_episode_store
 from rewind.episode_store import PROFILE_ROOT_COUNTS
 from rewind.rescue_demo import DEFAULT_FORCE_LEVELS_N, run_rescue_demo
@@ -173,6 +178,40 @@ def build_parser() -> argparse.ArgumentParser:
     plan_parser.add_argument("--risk-config", type=Path, default=DEFAULT_RISK_CONFIG)
     plan_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
     plan_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    benchmark_parser = commands.add_parser(
+        "benchmark", help="run the frozen paired Phase 09 study or a development-only smoke profile"
+    )
+    benchmark_parser.add_argument("--profile", choices=("smoke", "frozen-test"), default="smoke")
+    benchmark_parser.add_argument("--protocol", type=Path, default=project_root() / "configs" / "benchmark.toml")
+    benchmark_parser.add_argument("--dataset", type=Path)
+    benchmark_parser.add_argument("--checkpoint", type=Path)
+    benchmark_parser.add_argument("--risk-checkpoint", type=Path)
+    benchmark_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+    benchmark_parser.add_argument("--confirm-frozen", action="store_true")
+    benchmark_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    demo_video_parser = commands.add_parser(
+        "export-demo-video", help="export a 30–60 second rendered scripted-baseline development demonstration"
+    )
+    demo_video_parser.add_argument("--seconds", type=int, choices=range(30, 61), default=30)
+    demo_video_parser.add_argument("--controller-config", type=Path, default=default_controller_config_path())
+    demo_video_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    report_benchmark_parser = commands.add_parser(
+        "report-benchmark", help="recompute benchmark headline metrics directly from raw episode rows"
+    )
+    report_benchmark_parser.add_argument("--episodes", type=Path, required=True)
+    report_benchmark_parser.add_argument("--protocol", type=Path, default=project_root() / "configs" / "benchmark.toml")
+    report_benchmark_parser.add_argument("--config", type=Path, default=default_config_path())
+
+    export_demo_parser = commands.add_parser(
+        "export-demo", help="export checksummed saved episodes for the local interactive replay viewer"
+    )
+    export_demo_parser.add_argument("--split", choices=("validation",), default="validation")
+    export_demo_parser.add_argument("--dataset", type=Path, default=project_root() / DEFAULT_REPLAY_DATASET)
+    export_demo_parser.add_argument("--planner-run", type=Path)
+    export_demo_parser.add_argument("--config", type=Path, default=default_config_path())
 
     replay_parser = commands.add_parser(
         "replay-check", help="verify deterministic mid-episode rewind, replay, and isolated recovery branches"
@@ -875,6 +914,121 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"Decision ledger: {(run_directory / 'decision-ledger.jsonl').relative_to(root)}")
             print(f"Outcome report: {(run_directory / 'planner-metrics.json').relative_to(root)}")
+        elif arguments.command == "benchmark":
+            if arguments.profile == "frozen-test" and not arguments.confirm_frozen:
+                raise ValueError("frozen-test is sealed; rerun only after protocol freeze with --confirm-frozen.")
+            if arguments.profile == "smoke" and arguments.confirm_frozen:
+                raise ValueError("--confirm-frozen is only valid with --profile frozen-test.")
+            from rewind.benchmark import run_benchmark
+
+            dynamics_checkpoint = arguments.checkpoint
+            risk_checkpoint = arguments.risk_checkpoint
+            if arguments.profile == "smoke":
+                if dynamics_checkpoint is None:
+                    try:
+                        dynamics_checkpoint = find_latest_checkpoint("mlp", root)
+                    except FileNotFoundError:
+                        dynamics_checkpoint = None
+                if risk_checkpoint is None:
+                    try:
+                        risk_checkpoint = find_latest_risk_checkpoint(root)
+                    except FileNotFoundError:
+                        risk_checkpoint = None
+            result, benchmark_artifacts = run_benchmark(
+                project_root=root,
+                environment_config=config,
+                controller_config=load_controller_config(arguments.controller_config),
+                output_directory=run_directory,
+                profile=arguments.profile,
+                protocol_path=arguments.protocol,
+                confirm_frozen=arguments.confirm_frozen,
+                dynamics_checkpoint_path=dynamics_checkpoint,
+                risk_checkpoint_path=risk_checkpoint,
+                dataset_directory=arguments.dataset,
+            )
+            extra_artifacts.extend(benchmark_artifacts)
+            primary = result["analysis"]["primary_disturbed_D_minus_B"]
+            print(
+                f"REWIND Phase 09 benchmark: {result['status']} ({arguments.profile}; "
+                f"{result['n_assigned_policy_episodes']} policy episodes; "
+                f"{result['n_technical_failures']} technical failures)"
+            )
+            print(f"Disturbed D-B: {primary['estimate_percentage_points']} pp; 95% CI={primary['ci95_percentage_points']}")
+            print(f"Report: {(run_directory / 'benchmark-report.json').relative_to(root)}")
+            result = {
+                "status": result["status"],
+                "profile": result["profile"],
+                "scenario_count": result["n_scenarios"],
+                "policy_episode_count": result["n_assigned_policy_episodes"],
+                "technical_failures": result["n_technical_failures"],
+                "primary_disturbed_d_minus_b": primary,
+                "report_path": str((run_directory / "benchmark-report.json").relative_to(root)),
+            }
+        elif arguments.command == "export-demo-video":
+            from rewind.demo_video import export_development_demo
+
+            gif_path = run_directory / "rewind-development-demo.gif"
+            metadata = export_development_demo(
+                config=config,
+                controller_config=load_controller_config(arguments.controller_config),
+                seed_file=root / "configs" / "development_seeds.json",
+                output_path=gif_path,
+                seconds=arguments.seconds,
+            )
+            extra_artifacts.extend(
+                [
+                    str(gif_path.relative_to(root)),
+                    str(gif_path.with_suffix(".json").relative_to(root)),
+                ]
+            )
+            result = metadata
+            print(
+                f"Development-only demo: {metadata['duration_seconds']} s, "
+                f"{metadata['frames']} frames, {len(metadata['scenes'])} scenes"
+            )
+            print(f"GIF: {gif_path.relative_to(root)}")
+        elif arguments.command == "report-benchmark":
+            from rewind.benchmark import recompute_benchmark_summary
+
+            report = recompute_benchmark_summary(arguments.episodes, arguments.protocol)
+            report_path = run_directory / "benchmark-recomputed-report.json"
+            report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            extra_artifacts.append(str(report_path.relative_to(root)))
+            primary = report["analysis"]["primary_disturbed_D_minus_B"]
+            result = {
+                "status": "PASS",
+                "assigned_rows": report["assigned_rows"],
+                "unique_root_scenes": report["unique_root_scenes"],
+                "raw_episode_csv_sha256": report["raw_episode_csv_sha256"],
+                "primary_disturbed_D_minus_B": primary,
+                "report_path": str(report_path.relative_to(root)),
+            }
+            print(f"Recomputed {report['assigned_rows']} rows across {report['unique_root_scenes']} root scenes.")
+            print(f"Disturbed D-B: {primary['estimate_percentage_points']} pp; 95% CI={primary['ci95_percentage_points']}")
+            print(f"Recomputed report: {report_path.relative_to(root)}")
+        elif arguments.command == "export-demo":
+            planner_run = arguments.planner_run or find_latest_planner_run(root)
+            result = export_demo_bundle(
+                dataset_directory=arguments.dataset,
+                output_directory=run_directory,
+                split=arguments.split,
+                planner_run_directory=planner_run,
+            )
+            extra_artifacts.extend(
+                str((run_directory / artifact).resolve().relative_to(root))
+                for artifact in result["artifact_paths"]
+            )
+            print(
+                f"REWIND replay export: {result['status']} ({result['case_count']} cases; "
+                f"{result['risk_internal_validation_root_count']} internal validation roots)"
+            )
+            print(f"Bundle: {(run_directory / 'replay-demo.json').relative_to(root)}")
+            print(
+                "Viewer: python -m streamlit run src/rewind/viewer_app.py -- --bundle "
+                f"{(run_directory / 'replay-demo.json').relative_to(root)}"
+            )
+            if result["unavailable_categories"]:
+                print(f"Unavailable curated categories: {result['unavailable_categories']}")
         elif arguments.command == "replay-check":
             result, replay_artifacts = _replay_check(
                 environment_config=config,
