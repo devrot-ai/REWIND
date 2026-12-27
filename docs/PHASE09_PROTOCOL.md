@@ -1,9 +1,7 @@
 # Phase 09 — frozen controlled-benchmark protocol
 
-**Protocol ID:** `rewind-phase09-controlled-benchmark-v1`
-
-**Freeze date:** 2026-12-26
-
+**Protocol ID:** `rewind-phase09-controlled-benchmark-v1`  
+**Freeze date:** 2026-12-26  
 **Current evidence class:** pilot. The pre-existing Phase 05/06 weights and threshold were selected using internal partitions of collected Phase 04 training roots; the assigned official validation cohort has no episodes. Freezing these choices prevents test-directed changes but does not turn the internal selection into independent validation.
 
 ## Frozen inputs

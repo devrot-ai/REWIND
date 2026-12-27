@@ -1,0 +1,59 @@
+name: Windows development smoke v2
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-python-311-dev-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      NUMEXPR_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+      REWIND_DATASET: artifacts\datasets\windows-dev-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install locked Windows Python 3.11 CPU dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --extra-index-url 'https://download.pytorch.org/whl/cpu' -r requirements-lock-win-py311-release.txt
+          python -m pip install --no-deps -e .
+          python -m pip check
+      - name: Verify reviewed manifests, regression suite, and core simulator
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pytest -q tests
+          python -m rewind doctor
+          python -m rewind smoke --seed 42
+          python -m rewind replay-check --seed 100 --episodes 1
+      - name: Collect and audit fresh ignored pilot data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m rewind collect --profile pilot --output $env:REWIND_DATASET
+          python -m rewind audit-data --dataset $env:REWIND_DATASET
+      - name: Train smoke models and run the paired planner demo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m rewind train-dynamics --model mlp --profile smoke --dataset $env:REWIND_DATASET
+          python -m rewind train-risk --profile smoke --dataset $env:REWIND_DATASET
+          python -m rewind plan-demo --split validation --dataset $env:REWIND_DATASET --model mlp --risk-model logistic
+      - name: Run separate v2 development benchmark smoke (not Phase 09 study verification)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m rewind.study smoke --dataset $env:REWIND_DATASET

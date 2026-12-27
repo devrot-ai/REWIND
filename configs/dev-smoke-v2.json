@@ -1,0 +1,17 @@
+{
+  "schema_id": "rewind-development-smoke-v2",
+  "reviewed_inputs_sha256": {
+    ".gitattributes": "e7e52b982d7bb47e5a6cd5b064275dbd67ba7800efe483eef56a79f147525a94",
+    ".github/workflows/cpu-ci.yml": "c2125fb9295d0b68c5a97649fb4b01bf9215219730c4e6c51a4e783bbc1e087c",
+    ".github/workflows/windows-dev-smoke.yml": "58bcfb8b1ed250134682f930878fcff2ecca0c6c611418c5353fd2b0707fa736",
+    "configs/benchmark.toml": "8ce02ecf6ad9990ad2f43ffb4607edaa0f95ff7a827ff1d84203e0b29d0753c5",
+    "configs/phase09-freeze.json": "9bc0521b42bb69763bec1b6906ce65f58b27e1bc10708f63ec88e56f0730d290",
+    "docs/PHASE09_PROTOCOL.md": "22a16011bf4915e0a51b9afc5f93be6fe6b117f9661995d7a9ee9c5cc77eccb9",
+    "pyproject.toml": "50e1b5d06eba224352c1ad855a91dd9204496e71d1b6e43415fbe3b9f9a2ed12",
+    "requirements-lock-win-py311-release.txt": "2e437066148d1bec381d14053e8e1e894e9e5cc42e92f721aaa9d9c2ff25c137",
+    "src/rewind/benchmark.py": "7f82b3e0bf77bd6a9dec1070b3f5b7901c50ea964fd9cbe51d3e67cff8b72bcc",
+    "src/rewind/study/__init__.py": "2ea875e99b2a3b8e6a1bf16fab832f47c9f1393cc7de0beff3ff3726db5f5255",
+    "src/rewind/study/__main__.py": "91608716ee2a594ec15936e40e14402d37e8c9d5834e991739d6b00df6472eea",
+    "tests/test_study_smoke.py": "52433e41a8d55ed35ebc3ed37764db4326edaf72834df5d64ed3e864f623a3d1"
+  }
+}
