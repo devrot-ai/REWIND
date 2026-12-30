@@ -4,7 +4,7 @@
 
 First-party REWIND source code and associated documentation are licensed under the MIT License in the root `LICENSE` file (`Copyright (c) 2026 devrot-ai`). Third-party packages remain under their respective licenses below and in their own notices.
 
-`pyproject.toml` deliberately remains unchanged: its exact bytes are pinned by the protected historical Phase 09 freeze. Therefore the Python package metadata does not yet declare a license identifier, and the historical verifier remains valid. The local checkpoint and dataset files are generated research artifacts, not bundled in the source checkout; their release package is being prepared for review and has not been uploaded. This notice does not add terms for third-party components.
+`pyproject.toml` deliberately remains unchanged: its exact bytes are pinned by the protected historical Phase 09 freeze. Therefore the Python package metadata does not yet declare a license identifier, and the historical verifier remains valid. The owner separately approved release of the generated checkpoint and dataset assets; they are attached to GitHub Release `v0.1.0`, with the exact asset list at `docs/RELEASE_ASSETS_REVIEW.md`. This license does not add terms for third-party components.
 
 ## Direct dependency license identifiers
 

@@ -19,4 +19,4 @@ Research and engineering validation of observation-conditioned simulated Fetch d
 
 ## Privacy, licensing, and availability
 
-The data is simulator-generated and contains no people. First-party source code/documentation have a root MIT license, but generated dataset/checkpoint assets are not separately licensed by this card. The local Phase 04 dataset and selected checkpoints are being packaged for review; they have not been uploaded. A proposed GitHub Release asset list and exact SHA-256 values must be reviewed before any upload. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The data is simulator-generated and contains no people. First-party source code/documentation have a root MIT license; the owner separately approved redistribution of the generated dataset/checkpoint assets, now published in GitHub Release `v0.1.0`. The dataset archive contains split IDs for the consumed test cohort but no Phase 04 test trajectories; the separate v2 partial test rows are not included. See [`RELEASE_ASSETS_REVIEW.md`](RELEASE_ASSETS_REVIEW.md) for all hashes and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for package notices.

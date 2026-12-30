@@ -1,8 +1,8 @@
 # REWIND status
 
-**Current finish:** Phase 09 v2 one-shot audit and public-release preparation
+**Current finish:** Phase 09 v2 one-shot audit and v0.1.0 asset release
 
-**Status:** Phase 09 v2 is INCOMPLETE: its one-shot run attempted 1,447 of 1,580 assigned episodes; 133 remain unattempted and no D−B estimate is valid. The v1 cohort and v2 test roots are consumed, so neither can be rerun. The release prep adds an MIT source/documentation license, local review assets, and documentation; `pyproject.toml` remains unchanged to preserve the historical checksum.
+**Status:** Phase 09 v2 is INCOMPLETE: its one-shot run attempted 1,447 of 1,580 assigned episodes; 133 remain unattempted and no D−B estimate is valid. The v1 cohort and v2 test roots are consumed, so neither can be rerun. The v0.1.0 release contains the owner-approved dataset/checkpoint assets; first-party source/documentation use MIT, while `pyproject.toml` remains unchanged to preserve the historical checksum.
 
 **Platform:** Windows 11 Home Single Language, CPython 3.11.9 x64 (AMD64); Python reports `Windows-10-10.0.26300-SP0`.
 
@@ -573,3 +573,8 @@ $env:PYTHONPATH = (Resolve-Path 'src').Path
 - **Release review:** prepared the Phase 04 dataset archive, all 12 Finish 06 replicate checkpoints, and the model report locally; **14 assets / 20,256,424 bytes**, not uploaded. Full filenames, sizes, and hashes are tracked in `docs/RELEASE_ASSETS_REVIEW.md`; the local copies and `SHA256SUMS.txt` are under ignored `artifacts/releases/rewind-phase09-v2-review/`. The package includes split IDs for the consumed test cohort; generated dataset/checkpoint redistribution scope remains for review.
 - **Clean-clone verification:** after explicit authorization, created local-only snapshot commit `54eec26791421ced465f91cb0e57ee85d1e0c251` on branch `release-prep-verify-20261229` and cloned it into empty `artifacts/verification/readme-clean-clone-20261229/`. `main` and `origin/main` remain at `c1238120c787f7bc0177932e0c21661900d0289e`; no push occurred. From the clone, the README's lock install, editable viewer install, `pip check`, `doctor`, `smoke --seed 42`, full `pytest -q tests` (**181 passed**), replay ZIP extraction, and Streamlit launch all succeeded; `/_stcore/health` returned HTTP 200. The pre-existing `src/rewind.egg-info/` was excluded and remains untracked in the source checkout.
 - **Verification:** release-preparation tests **4 passed**; clean-clone full suite **181 passed, 0 failed, 0 skipped**; `pip check` found no broken requirements. The staged snapshot check reported one existing extra blank line at EOF in `src/rewind/study/vision.py`; it did not affect build/tests. Targeted frozen-file comparisons remained unchanged. No release upload occurred.
+
+## GitHub Release publication — 2026-12-30
+
+- **Published:** owner-approved tag-only push of `v0.1.0` at snapshot commit `87d5fa1ba586e8e00500c8aee518f5eeb8273822`; created [GitHub Release `v0.1.0`](https://github.com/devrot-ai/REWIND/releases/tag/v0.1.0). Uploaded exactly the 14 reviewed dataset/checkpoint/report assets (**20,256,424 bytes**). GitHub's release API returned `sha256:` digests matching all 14 values in `docs/RELEASE_ASSETS_REVIEW.md`.
+- **Repository scope:** `main` and `origin/main` remain at `c1238120c787f7bc0177932e0c21661900d0289e`. No branch was pushed. The tag snapshot predates this post-upload status note; the current local release-prep branch records the remote digest verification. Dataset/checkpoint assets were separately authorized by the owner; `pyproject.toml` remains unchanged due the historical freeze.
