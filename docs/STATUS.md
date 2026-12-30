@@ -578,3 +578,9 @@ $env:PYTHONPATH = (Resolve-Path 'src').Path
 
 - **Published:** owner-approved tag-only push of `v0.1.0` at snapshot commit `87d5fa1ba586e8e00500c8aee518f5eeb8273822`; created [GitHub Release `v0.1.0`](https://github.com/devrot-ai/REWIND/releases/tag/v0.1.0). Uploaded exactly the 14 reviewed dataset/checkpoint/report assets (**20,256,424 bytes**). GitHub's release API returned `sha256:` digests matching all 14 values in `docs/RELEASE_ASSETS_REVIEW.md`.
 - **Repository scope:** `main` and `origin/main` remain at `c1238120c787f7bc0177932e0c21661900d0289e`. No branch was pushed. The tag snapshot predates this post-upload status note; the current local release-prep branch records the remote digest verification. Dataset/checkpoint assets were separately authorized by the owner; `pyproject.toml` remains unchanged due the historical freeze.
+
+## Final README clean-clone verification — 2026-12-30
+
+- **Exact tree:** cloned local snapshot commit `55a6498` into empty `artifacts/verification/readme-final-clean-clone-20261230/` after the post-release README/status updates. The clone excludes ignored research artifacts and the pre-existing `src/rewind.egg-info/`.
+- **README commands:** clean lock install and editable viewer install passed; `pip check` found no broken requirements; `rewind doctor` and `rewind smoke --seed 42` passed; `pytest -q tests` reported **181 passed, 0 failed, 0 skipped**; sample ZIP extraction and the documented Streamlit launch passed, with `/_stcore/health` returning HTTP 200.
+- **Boundary:** this check used only the development smoke seed and the precomputed viewer sample. It did not invoke the v1 frozen test, resume the incomplete v2 run, or open any additional test root. No branch push occurred.
