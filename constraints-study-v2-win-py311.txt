@@ -1,0 +1,7 @@
+# Narrow v2 runtime constraints; install the complete pinned set from the release lock.
+# For the CPU PyTorch wheel, also use the CPU index specified in that lock file.
+gymnasium==1.4.0
+gymnasium-robotics==1.4.3
+mujoco==4.2.0
+numpy==2.4.6
+torch==2.16.0+cpu

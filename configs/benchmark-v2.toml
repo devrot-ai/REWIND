@@ -1,0 +1,79 @@
+[protocol]
+protocol_id = "rewind-phase09-controlled-benchmark-v2"
+frozen_date = "2026-12-29"
+primary_outcome = "study_success"
+primary_contrast = "D minus B in percentage points, equally weighting the three force-strength strata"
+bootstrap_seed = 20261229
+bootstrap_replicates = 10000
+sample_size_rationale = "Use all 184 available unused candidate_pool test roots. The observed Phase 04 pre-action eligibility rate of 70/176 across validation plus calibration suggests about 73 eligible test roots, only a planning estimate. With clean plus three force conditions and five arms, the maximum is 3,680 assigned policy episodes and the planning estimate is about 1,460. This census estimates large paired effects and dose response, not small effects; no root replacement or cohort extension is allowed."
+versions = { gymnasium = "1.4.0", gymnasium-robotics = "1.4.3", mujoco = "4.2.0", numpy = "2.4.6", torch = "2.16.0+cpu" }
+
+[environment]
+config = "configs/default.toml"
+controller_config = "configs/controller.toml"
+controller_version = "phase01-scripted-v1.1"
+task_id = "FetchPickAndPlace-v4"
+max_episode_steps = 100
+expected_control_period_s = 0.04
+action_bounds = [-1.0, 1.0]
+study_hold_steps = 5
+
+[models]
+phase04_split_manifest = "artifacts/datasets/phase04-pilot-final-20261226/splits.json"
+phase04_split_checksum_sha256 = "67975996264a6009742aac10c293723a6be240063bb0ae7567a270b68378393a"
+evaluation_seed_manifest = "configs/evaluation_seeds.json"
+validation_calibration_manifest = "artifacts/datasets/phase04-pilot-final-20261226/validation-calibration-manifest.json"
+validation_calibration_manifest_checksum_sha256 = "271ba4c8cc223259816f75363304d89b51bed35d45232bbe6ca42cdde71e3d28"
+model_report = "artifacts/runs/finish06-model-replicates-executed-20261229/model-replicates-report.json"
+dynamics_model = "mlp"
+dynamics_seed = 20261229
+dynamics_checkpoint = "artifacts/runs/finish06-model-replicates-executed-20261229/dynamics-mlp-seed-20261229.pt"
+dynamics_checkpoint_sha256 = "7a14246e349a70c59133c33de86ff34430bd75ac4023442d83be0175f11babb5"
+risk_seed = 20261230
+risk_checkpoint = "artifacts/runs/finish06-model-replicates-executed-20261229/risk-gru-seed-20261230.pt"
+risk_checkpoint_sha256 = "46b03b17dc5842fdb48c44df8f9b6b12a6369d19bba436dc808c6e8d2008c28e"
+
+[warning]
+model = "gru"
+threshold = 0.9975677141887671
+temperature = 1.0
+minimum_dwell_steps = 2
+release_threshold_ratio = 0.5
+cooldown_steps = 10
+
+[planner]
+short_horizon_steps = 10
+selection_horizon_steps = 30
+replan_interval_steps = 10
+skill_commitment_steps = 10
+maximum_interventions = 2
+cooldown_steps = 10
+maximum_input_z = 12.0
+support_weight = 8.0
+goal_weight = 1.0
+effort_weight = 0.15
+switching_weight = 0.25
+uncertainty_weight = 0.5
+
+[relative_trigger]
+displacement_m = 0.025
+sustained_steps = 3
+cooldown_steps = 15
+only_after_verified_lift = true
+
+[scenario]
+disturbance_kind = "lateral_force"
+disturbance_start_step_one_based = 25
+disturbance_duration_steps = 3
+force_axis_newtons = [1.0, 0.0, 0.0]
+candidate_force_levels_newtons = [0.5, 2.0, 5.0, 10.0, 20.0]
+selected_force_levels_newtons = [0.5, 2.0, 5.0]
+
+[strength_screen]
+development_split_manifest = "artifacts/datasets/finish01-study-v2-smoke-final-20261227/splits.json"
+development_split_checksum_sha256 = "057f052836b147bfd8da870b5166e93c6f2c5438ec8fa85f630205c313b57afd"
+prior_study_manifest = "artifacts/datasets/finish01-study-v2-smoke-final-20261227/study-manifest.json"
+prior_study_manifest_checksum_sha256 = "cd30cd2cfdd45947c1b497b8d5df86ecfc9db9a44e317cbc5abfd2b999192743"
+root_count = 40
+prior_screen_report_paths = ["artifacts/runs/phase09-v2-strength-screen-20261229/strength-screen-report.json"]
+output_directory = "artifacts/runs/phase09-v2-strength-screen-20261229-r2"

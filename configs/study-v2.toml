@@ -1,0 +1,36 @@
+[study]
+schema_id = "rewind-study-v2"
+seed = 20261227
+root_seed_start = 9000000
+root_pool_size = 8000
+fresh_final_seed_start = 9800000
+fresh_final_root_count = 20
+split_salt = "rewind-study-v2-root-split-20261227"
+calibration_fraction_of_validation = 0.20
+validation_selection_fraction = 0.50
+airborne_goal_lift_m = 0.10
+episode_deadline_steps = 100
+final_hold_steps = 5
+max_force_newtons = 20.0
+force_duration_steps = 3
+
+[risk]
+minimum_useful_event_recall = 0.30
+
+[profiles.smoke]
+candidate_block_size = 4
+maximum_blocks = 2
+minimum_positive_windows = 1
+minimum_negative_windows = 20
+minimum_event_roots = 1
+max_rollout_windows = 16
+maximum_epochs = 2
+
+[profiles.research]
+candidate_block_size = 8
+maximum_blocks = 3
+minimum_positive_windows = 10
+minimum_negative_windows = 200
+minimum_event_roots = 3
+max_rollout_windows = 64
+maximum_epochs = 30

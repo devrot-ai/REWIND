@@ -1,0 +1,60 @@
+{
+  "schema_id": "rewind-development-demo-v1",
+  "duration_seconds": 30,
+  "frames": 750,
+  "frames_per_second": 25,
+  "frame_size_pixels": [
+    256,
+    256
+  ],
+  "environment": "FetchPickAndPlace-v4",
+  "controller_version": "phase01-scripted-v1.1",
+  "cohort": "pinned development airborne-goal scenes only",
+  "evidence_class": "illustrative demo; not benchmark evidence",
+  "scenes": [
+    {
+      "seed": 102,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 77
+    },
+    {
+      "seed": 105,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 76
+    },
+    {
+      "seed": 106,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 78
+    },
+    {
+      "seed": 108,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 80
+    },
+    {
+      "seed": 111,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 78
+    },
+    {
+      "seed": 112,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 77
+    },
+    {
+      "seed": 117,
+      "study_success": true,
+      "verified_lift": true,
+      "goal_hold_steps_at_end": 79
+    }
+  ],
+  "gif_sha256": "74c29e712b658b475644fc2f2bf2daff4953d84c0c7e9a40eef3769a85600977",
+  "artifact": "rewind-development-demo.gif"
+}

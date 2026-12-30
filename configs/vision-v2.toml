@@ -1,0 +1,65 @@
+[roots]
+seed_start = 98000000
+pool_size = 200
+train_percent = 70
+validation_percent = 20
+test_percent = 10
+smoke_train_roots = 1
+smoke_validation_roots = 1
+pilot_train_roots = 2
+pilot_validation_roots = 2
+minimum_goal_lift_m = 0.10
+
+[render]
+width = 320
+height = 320
+frame_rate_hz = 25
+color_max_channel = 90
+maximum_depth_m = 5.0
+depth_convention = "metric camera-axis distance; positive metres; invalid/far values excluded"
+pixel_origin = "upper-left; integer coordinates denote pixel centers; principal point is ((W-1)/2,(H-1)/2)"
+
+[tracking]
+table_top_z_m = 0.40
+cube_side_m = 0.05
+initial_reset_height_allowance_m = 0.16
+causal_prior_radius_m = 0.08
+minimum_component_pixels = 12
+maximum_camera_disagreement_m = 0.06
+maximum_single_view_prior_jump_m = 0.10
+single_view_uncertainty_floor_m = 0.02
+maximum_position_uncertainty_m = 0.03
+maximum_calibrated_camera_translation_m = 0.05
+maximum_calibrated_camera_rotation_deg = 5.0
+maximum_prediction_gap_steps = 3
+prediction_uncertainty_growth_m_per_step = 0.005
+minimum_valid_views = 2
+workspace_x_m = [0.90, 1.75]
+workspace_y_m = [0.25, 1.25]
+
+[camera.secondary]
+name = "fixed_oblique_b"
+lookat_m = [1.30, 0.72, 0.42]
+distance_m = 1.80
+azimuth_deg = 135.0
+elevation_deg = -25.0
+field_of_view_source = "MuJoCo model.vis.global_.fovy"
+
+[policy]
+sensor_latency_steps = 0
+maximum_observation_age_steps = 0
+latency_stress_steps = 1
+reactive_relative_displacement_m = 0.025
+reactive_dwell_steps = 3
+fallback_gripper_action = -0.5
+
+[scenarios]
+gripper_open_start_action_index = 34
+gripper_open_duration_steps = 3
+gripper_open_applied_action = 1.0
+occlusion_start_state_index = 30
+occlusion_end_state_index = 35
+occlusion_radius_pixels = 28
+camera_shift_state_index = 20
+camera_shift_lookat_x_m = 0.03
+segmentation_reference_stride = 5

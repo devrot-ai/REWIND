@@ -1,0 +1,32 @@
+[diagnosis]
+schema_id = "rewind-planner-diagnosis-v1"
+seed = 20261229
+candidate_seed_start = 9950000
+candidate_seed_count = 1200
+split_salt = "rewind-finish06-fresh-planner-diagnosis-v1"
+diagnosis_bucket_percent = 60
+validation_bucket_percent = 20
+airborne_goal_lift_m = 0.10
+checkpoint_state_indices = [24, 26, 28, 29]
+rollout_horizons_steps = [1, 5, 10, 20]
+
+[disturbance]
+kind = "gripper_open"
+start_step = 25
+duration_steps = 3
+open_action = 1.0
+
+[d2]
+policy_id = "d2-switching-cost-v1"
+switching_weight = 0.75
+change_description = "Pre-existing Finish 02 exploratory ablation; not retuned in Finish 06 and reported separately from the A-E diagnosis."
+
+[profiles.smoke]
+diagnosis_roots = 1
+validation_roots = 1
+max_rollout_windows_per_episode = 4
+
+[profiles.pilot]
+diagnosis_roots = 5
+validation_roots = 5
+max_rollout_windows_per_episode = 12

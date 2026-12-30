@@ -2,7 +2,9 @@
 
 ## REWIND license status
 
-There is currently no root `LICENSE` file or declared project license in `pyproject.toml`. The owner must choose and add a license before describing REWIND source or generated artifacts as an unrestricted public release. This document does not grant permission to redistribute the project or any model/data artifacts.
+First-party REWIND source code and associated documentation are licensed under the MIT License in the root `LICENSE` file (`Copyright (c) 2026 devrot-ai`). Third-party packages remain under their respective licenses below and in their own notices.
+
+`pyproject.toml` deliberately remains unchanged: its exact bytes are pinned by the protected historical Phase 09 freeze. Therefore the Python package metadata does not yet declare a license identifier, and the historical verifier remains valid. The local checkpoint and dataset files are generated research artifacts, not bundled in the source checkout; their release package is being prepared for review and has not been uploaded. This notice does not add terms for third-party components.
 
 ## Direct dependency license identifiers
 
@@ -10,16 +12,16 @@ The dependency lock is `requirements-lock-win-py311-release.txt`; the currently 
 
 | Package | Locked version | Metadata license |
 |---|---:|---|
-| Gymnasium | 1.4.0 | MIT |
-| Gymnasium Robotics | 1.4.3 | MIT |
+| Gymnasium | 1.4.0 | MIT License |
+| Gymnasium Robotics | 1.4.3 | MIT License |
 | MuJoCo | 4.2.0 | Apache-2.0 |
-| NumPy | 2.4.6 | BSD-3-Clause and additional bundled licenses |
-| PyTorch CPU | 2.16.0+cpu | Apache-2.0 with bundled component licenses |
+| NumPy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| PyTorch CPU | 2.16.0+cpu | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib |
 | Streamlit | 1.69.0 | Apache-2.0 |
 | Plotly | 6.9.0 | MIT |
 | pytest | 9.2.0 | MIT |
 
-Transitive dependencies may carry additional terms; check package metadata and upstream notices for the exact locked distribution before redistribution. The project does not download paid services or external pretrained weights.
+The table reflects the locked direct distributions recorded for the Windows Python 3.11 CPU environment. Transitive dependencies may carry additional terms; check the exact distribution metadata and upstream notices before redistributing binaries. The project does not download paid services or external pretrained weights. No dependency was added for the v2 benchmark or release preparation.
 
 ## Algorithm references
 

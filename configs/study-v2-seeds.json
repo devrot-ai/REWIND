@@ -1,0 +1,30 @@
+{
+  "schema_id": "rewind-study-v2-seed-ledger-v1",
+  "source_note": "Historical identities recovered from checked-in seed recipes, Phase 04 root-pool definitions and local Phase 11 report; the entire legacy Phase 04 root pool is conservatively considered exposed.",
+  "historical": {
+    "phase01_development_attempt_range": [100, 162],
+    "phase01_evaluation_attempt_range": [1000000, 1000053],
+    "phase09_controller_evaluation_seeds": [
+      1000003, 1000007, 1000017, 1000018, 1000020, 1000022, 1000023, 1000024, 1000025, 1000029,
+      1000032, 1000036, 1000037, 1000039, 1000041, 1000043, 1000046, 1000047, 1000050, 1000052
+    ],
+    "phase04_phase05_phase06_phase07_phase08_phase09_phase11_root_pool": [2000, 3200],
+    "phase11_additional_train_roots": [3073, 3193],
+    "phase04_heldout_disturbance_root_range": [5000000, 5000020],
+    "phase09_test_root_exposure": "Conservatively mark every Phase 04 candidate root (2000 through 3199) as exposed; do not infer an unexposed subset from sparse local artifacts."
+  },
+  "v2_development": {
+    "candidate_seed_range": [9000000, 9008000],
+    "assignment": "SHA-256(salt + root_scene_id) bucket: 70% train, 15% validation, 15% test; validation is subdivided by separate stable hashes into calibration (20%), model selection, and threshold selection.",
+    "root_group_is_atomic": true
+  },
+  "v2_final_reserved": {
+    "fresh_disturbance_seed_range": [9800000, 9800020],
+    "opened_in_finish_01": false,
+    "simulation_allowed_in_finish_01": false
+  },
+  "verification_limitations": [
+    "Ignored historical datasets and checkpoints are not required for this ledger; the full legacy root-pool range is conservatively excluded.",
+    "On a fresh clone, absence of local Phase 04 split artifacts means the exact sampled legacy roots cannot be independently re-enumerated; the documented historical ranges and fixed v2 namespace separation remain checkable."
+  ]
+}

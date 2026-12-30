@@ -1,0 +1,14 @@
+[study]
+schema_id = "rewind-model-replicates-v1"
+training_seeds = [20261229, 20261230, 20261231]
+max_examples_per_epoch = 8192
+max_rollout_windows_per_split = 256
+selection_horizon_steps = 5
+
+[dynamics]
+maximum_epochs = 12
+early_stopping_patience = 4
+
+[risk]
+maximum_epochs = 12
+false_alarms_per_100_clean_episodes = 5.0

@@ -1,17 +1,60 @@
 # REWIND
 
-REWIND is a simulation-only research project exploring whether a compact learned world model can predict manipulation failures and compare recovery actions from identical initial states. Phase 00 established the reproducible local simulation gate; Phase 01 adds a deterministic scripted Fetch controller and a reproducible airborne-goal development subset; Phase 02 adds full-precision rewind and isolated branches; Phase 03 adds fixed-time physical disturbances, recovery skills, and paired rescue experiments; Phase 04 adds a split-safe episode store and a 30-root pilot collector; Phase 05 adds CPU persistence/constant-velocity baselines, a residual MLP, a GRU dynamics model, and recorded-action rollout evaluation; Phase 06 adds CPU loss-of-grasp early warning, calibration, and alarm-budget evaluation; Phase 07 adds an exploratory learned counterfactual action-selection demo; Phase 08 adds a local, precomputed interactive replay viewer; Phase 09 freezes and runs a single-use controlled pilot; Phase 11 adds an optional preliminary high-level discrete skill selector and short PPO smoke. Phase 09 remains partial, and its planner stays offline/non-default.
+REWIND is a simulation-only research project for Fetch pick-and-place under scripted and injected disturbances.
+It studies public-observation dynamics, loss-of-grasp warnings, and recovery choices against fixed baselines.
+It is not a real-robot controller; all reported results are from MuJoCo/Gymnasium simulation.
 
-The historical Phase 03 demo command is `python -m rewind rescue-demo --seed 100`. It freezes event timing from the clean scripted reference, compares force and gripper-opening scenarios from the same saved prefix, and searched only pinned development seeds for rescue examples; at that phase, reserved evaluation seeds were not read or run. Artifacts are saved to a unique ignored `artifacts\runs\<run-id>` directory. Use `--family action_delay --delay-steps 2 --duration-steps 3` to exercise the separately implemented delayed-command challenge.
+![30-second scripted development demo](docs/assets/rewind-development-demo.gif)
 
-The legacy nominal collector remains available as `python -m rewind collect-dataset --episodes 20`; it reads the frozen development list and writes `rewind-experience-v1`. The current versioned store uses `python -m rewind collect --profile pilot` and `python -m rewind audit-data`; it records clean, disturbed, and reactive-recovery branches from training roots only, with snapshots and loss-of-grasp labels stored separately. Use `--output <path> --resume` to continue an interrupted store. The smoke and research profiles collect 1 and 200 training roots; the separate Phase 09 benchmark opened reserved evaluation seeds and test-split roots once, as recorded below.
+The GIF is an illustrative 30-second scripted-baseline demo from pinned development scenes, not benchmark evidence. See the [failure gallery](docs/FAILURE_GALLERY.md) for a recorded Phase 09 v1 baseline failure with paired B/D traces.
 
-For Phase 08, install the optional viewer dependencies with `python -m pip install -e ".[viewer]"`, export saved paired episodes with `python -m rewind export-demo --split validation`, then launch the exact `streamlit run ... -- --bundle ...` command printed by the exporter. This is a plot-only reader of precomputed pilot artifacts; it runs no simulator or learned model in its UI callbacks. The current Phase 04 store has no official validation trajectories, so curated examples are explicitly identified as internal-root or training-pilot examples and are not benchmark scores. See [the interactive replay guide](docs/INTERACTIVE_REPLAY.md).
+## Quickstart (Windows, Python 3.11, CPU)
 
-Install the optional CPU training dependency from the PyTorch CPU wheel index, then run `python -m rewind train-dynamics --model mlp --profile smoke`, the corresponding `--model gru` command, and `python -m rewind eval-dynamics --split validation`. To run Phase 06, use `python -m rewind train-risk --profile smoke` followed by `python -m rewind eval-risk --split validation`; Phase 07 is `python -m rewind plan-demo --split validation --model mlp --risk-model logistic`. The learned-model commands use root-disjoint internal holdouts from the collected training cohort because official validation trajectories are not collected; they do not read official test roots or reserved evaluation seeds. Phase 07's privileged MuJoCo forks are an offline outcome reference only, and the learned ranker makes no simulator calls. See [the Phase 05 protocol](docs/DYNAMICS_MODEL.md), [Phase 06 risk protocol](docs/RISK_MODEL.md), and [Phase 07 planner protocol](docs/COUNTERFACTUAL_PLANNER.md) for data and leakage boundaries.
+From the repository root in PowerShell (a clone must include the release-preparation files), install the locked dependencies and editable package:
 
-Phase 09 froze a matched A–E controlled benchmark and consumed its one-time 400-episode pilot. The raw-row result is **D−B = −15 percentage points** (root-bootstrap 95% CI **[−30, 0]**); D lost to B on familiar gripper-opening cases, while the small unfiltered held-out-force set had no observed task failures. This is exploratory, not a confirmatory claim: official validation/calibration episodes are still absent, planning is slower than the 40 ms period, and the project has no redistribution license. The learned planner remains offline. See the [frozen protocol](docs/PHASE09_PROTOCOL.md), [reproduction guide](docs/REPRODUCING.md), [dataset card](docs/DATASET_CARD.md), [failure gallery](docs/FAILURE_GALLERY.md), [technical report](docs/TECHNICAL_REPORT.md), and [third-party notices](docs/THIRD_PARTY_NOTICES.md). Use `python -m rewind benchmark --profile smoke` for development checks; the frozen-test command is single-use and has already been consumed in this checkout.
+```powershell
+py -3.11 -m venv .venv
+$p = '.\.venv\Scripts\python.exe'
+& $p -m pip install --extra-index-url 'https://download.pytorch.org/whl/cpu' -r requirements-lock-win-py311-release.txt
+& $p -m pip install --no-deps -e '.[viewer]'
+& $p -m pip check
+& $p -m rewind doctor
+& $p -m rewind smoke --seed 42
+& $p -m pytest -q tests
+```
 
-Phase 11 is an optional discrete-skill selector pilot; it leaves the low-level controller and frozen Phase 09 benchmark unchanged. From the repository root, run `python -m rewind.rl_selector pilot --profile smoke`; this performs train-only wrapper checks, supervised action-value fitting (not RL), two short PPO penalty variants, and a small paired comparison on fresh train-assigned roots. The current two-root comparison had no recovery trigger and is not evidence of selector quality. See the [Phase 11 protocol and pilot report](docs/REINFORCEMENT_LEARNING.md).
+The viewer works from the precomputed sample in a fresh source checkout; it does not start MuJoCo or load a model in UI callbacks:
 
-See [the project contract](docs/CONTRACT.md) for invariants, the [experience dataset schema](docs/EXPERIENCE_DATASET.md) for both store versions and label protocols, and [the status log](docs/STATUS.md) for verified setup and current phase progress. The root project license is still undecided; this repository and local ignored checkpoints/data are not yet a complete redistributable release.
+```powershell
+Expand-Archive -LiteralPath 'examples\replay-sample.zip' -DestinationPath 'artifacts\replay-sample'
+& $p -m streamlit run src\rewind\viewer_app.py -- --bundle artifacts\replay-sample\replay-demo.json
+```
+
+The archive contains four genuine paired development examples and eight compressed trajectory arrays; SHA-256 is `4ad741684fc4ad2e562028aeeb966452e0fb9ba1aa8bb8c9f1af452fc3269394`. They are curated illustrations, not benchmark metrics. For live data collection, training, or full reproductions, see [`docs/REPRODUCING.md`](docs/REPRODUCING.md); ignored research datasets/checkpoints are not required for the quickstart.
+
+## Measured results and limits
+
+| Experiment | Measured result | Interpretation |
+|---|---|---|
+| Phase 01 scripted baseline | 20/20 curated development seeds succeeded | Development-only, filtered airborne-goal subset. |
+| Phase 02 replay | 30/30 suffix checks within `1e-8` | Verified reset-plus-action-prefix replay; direct state injection diverged. |
+| Phase 04 collected store | 30 train, 53 validation, 17 calibration roots; 1,100 trajectories and 500 pairs | No Phase 04 test trajectories; root groups are disjoint. |
+| Phase 05 20-step dynamics | Persistence cube/gripper errors `7.46/5.03 cm`; GRU `5.91/5.48 cm` | 64 windows from a six-root internal training holdout also used for early stopping; not official validation. |
+| Phase 06 warning pilot | 18/18 forecastable disturbances detected; median warning lead `0.04 s`; 0 false alarms across 6 clean episodes | Internal training-root holdout; threshold calibration hit a search boundary and was rejected. |
+| Phase 09 v1 familiar gripper opening | B fixed recovery `17/20`; D learned planner `11/20`; overall D−B `−15 pp` (root-bootstrap 95% CI `[−30, 0]`) | **The learned planner lost to B.** This historical one-shot pilot is exploratory; D remains offline. |
+| Finish 06 fresh five-root validation pilot | B `5/5`; D `4/5`; optimized planner p95 `79.53 ms` vs `40 ms` period | Small pilot; learned ranking remains slower than the control period and non-default. |
+| Phase 09 v2 B-only force screen | `18/18` successes at each of `0.5, 2, 5, 10, 20 N`; selected `0.5, 2, 5 N` by lower-force tie-break | Ceiling at every level; no observed dose-response range. |
+| Phase 09 v2 one-shot test | 79/184 eligible roots; 1,580 episodes assigned, 1,447 attempted, 133 unattempted | **Incomplete. No D−B estimate or interval.** The cohort is consumed; do not rerun or treat attempted successes as a result. |
+| Phase 10 vision sensor pilot | pooled sensor p95 `202.71 ms` vs `40 ms` control period | Development-only RGB-D baseline; keep vision offline. |
+
+Every row above is simulated and must be read with its stated cohort and limitation. The v2 test run is incomplete, the old Phase 09 v1 pilot is consumed, the learned planner is not real-time, and no real-robot generalization is established. The airborne-goal filter narrows the task distribution.
+
+## Documentation
+
+- Protocols and invariants: [`docs/CONTRACT.md`](docs/CONTRACT.md), [`docs/PHASE09_PROTOCOL.md`](docs/PHASE09_PROTOCOL.md), and [`docs/PHASE09_PROTOCOL_V2.md`](docs/PHASE09_PROTOCOL_V2.md).
+- Reproduction and data: [`docs/REPRODUCING.md`](docs/REPRODUCING.md), [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md), and [`docs/EXPERIENCE_DATASET.md`](docs/EXPERIENCE_DATASET.md).
+- Results and failure cases: [`docs/TECHNICAL_REPORT.md`](docs/TECHNICAL_REPORT.md), [`docs/FAILURE_GALLERY.md`](docs/FAILURE_GALLERY.md), and [`docs/STATUS.md`](docs/STATUS.md).
+- Components: [`docs/DYNAMICS_MODEL.md`](docs/DYNAMICS_MODEL.md), [`docs/RISK_MODEL.md`](docs/RISK_MODEL.md), [`docs/COUNTERFACTUAL_PLANNER.md`](docs/COUNTERFACTUAL_PLANNER.md), [`docs/INTERACTIVE_REPLAY.md`](docs/INTERACTIVE_REPLAY.md), and [`docs/VISION_V2.md`](docs/VISION_V2.md).
+- Licensing and third parties: [`LICENSE`](LICENSE) and [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md). The root source/documentation license is MIT; `pyproject.toml` is intentionally unchanged because it is checksum-pinned by the historical Phase 09 freeze, so installed package metadata has no declared license field.
+
+Release assets are prepared locally for review only. The complete candidate file/size/SHA-256 list is in [`docs/RELEASE_ASSETS_REVIEW.md`](docs/RELEASE_ASSETS_REVIEW.md); nothing has been uploaded. The dataset/checkpoint release scope remains subject to review, and its included split identifiers expose the already-consumed test cohort.
