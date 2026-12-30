@@ -2,7 +2,7 @@
 
 **Schema:** `rewind-dynamics-v1`
 
-**Status:** Initial CPU dynamics baselines, MLP, GRU, and recorded-action rollout evaluation are implemented. The model is not a planner and has not been evaluated on the frozen validation or test cohorts.
+**Status:** The original Phase 05 v1 CPU baselines, MLP, GRU, and recorded-action rollout evaluation are implemented. That v1 evaluation used an internal training-root holdout, not the frozen validation/test cohorts. Finish 06 later trained three seeds per model family, selected using calibration roots, and reported root-disjoint validation results; see [`MULTISEED_MODEL_STUDY.md`](MULTISEED_MODEL_STUDY.md). These models remain analysis inputs, not evidence that the planner is useful or real-time.
 
 ## Observable state and targets
 
@@ -25,11 +25,11 @@ At a prediction step the MLP sees the current public observation and proposed no
 
 Persistence holds all modeled physical values fixed. Constant velocity integrates measured cube/gripper/finger linear velocity and Euler angular velocity using the store's control period, then derives relative position. Both are evaluated on exactly the same windows as the learned model.
 
-## First-run split and evaluation protocol
+## Legacy Phase 05 v1 split and evaluation protocol
 
 The Phase 04 30-root pilot contains training episodes only; it has no recorded episodes from the frozen validation cohort. Therefore the initial training protocol creates a deterministic, root-level internal holdout **from assigned training roots**: rank root IDs by SHA-256 of `rewind-phase05-train-holdout-v1:<root_scene_id>`, reserve the first `ceil(20% * collected train roots)` for validation, and keep every trajectory/branch from one root in the same group. The remaining roots alone fit model weights and scalers. The partition and its checksum are saved in every checkpoint.
 
-`eval-dynamics --split validation` means this internal training-root holdout for this pilot. It does **not** load or score the frozen Phase 04 validation roots, the calibration subset, held-out disturbance roots, or reserved evaluation seeds. Those official cohorts remain untouched. Metrics must continue to identify this source explicitly; do not describe them as generalization or final evaluation.
+For the legacy Phase 05 v1 CLI, `eval-dynamics --split validation` means this internal training-root holdout. It does **not** load or score the Phase 04 validation roots, calibration subset, held-out disturbance roots, or reserved evaluation seeds. The separate Finish 06 runner evaluated checkpoints on the assigned validation roots; do not conflate its results with these legacy CLI metrics or call either result final-test evidence.
 
 For training early stopping, use the same deterministic, root-balanced windows and minimize the mean five-step rollout error in metres, averaging cube and gripper Euclidean position error. For reporting, use identical windows for persistence, constant velocity, and the learned model at horizons 1, 5, 10, and 20. These windows are also reused for model selection, so the reported pilot scores are model-selected exploratory estimates, not an independent holdout estimate. The rollout API receives only up to eight real observations, their preceding requested commands, and the proposed command sequence; every later model input is its own prior prediction. The scoring code separately retains future recorded observations as targets. This is **recorded-action prediction**: the complete future requested command sequence is supplied to each rollout, so results do not demonstrate action selection or closed-loop planner quality.
 

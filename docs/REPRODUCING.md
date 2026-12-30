@@ -2,7 +2,7 @@
 
 ## Clean Windows CPU checkout
 
-From a checkout that includes the release-preparation changes, install the locked Python 3.11 CPU dependencies, editable package, and viewer extra. No paid services or GPU are required.
+From a fresh clone of the repository, install the locked Python 3.11 CPU dependencies, editable package, and viewer extra. No paid services or GPU are required.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -34,7 +34,7 @@ The Phase 04 store is a local research artifact and is not required in a clean c
 & $p -m rewind benchmark --profile smoke --dataset artifacts\datasets\phase09-pilot
 ```
 
-This is a development smoke, not held-out evidence. Training sweeps are opt-in. The legacy `eval-dynamics --split validation` and `eval-risk --split validation` commands historically refer to internal training-root holdouts; they are not official Phase 04 validation results. See [`STUDY_V2.md`](STUDY_V2.md) for the root-disjoint opt-in pipeline.
+This is a development smoke, not held-out evidence. Training sweeps are opt-in. The legacy `eval-dynamics --split validation` and `eval-risk --split validation` commands refer to internal training-root holdouts; they are not the Finish 06 assigned validation results. Finish 06's three-seed dynamics/risk validation report and relative-motion baseline are documented in [`MULTISEED_MODEL_STUDY.md`](MULTISEED_MODEL_STUDY.md). See [`STUDY_V2.md`](STUDY_V2.md) for the separate root-disjoint opt-in pipeline.
 
 ## Historical Phase 09 v1 and v2 boundaries
 
